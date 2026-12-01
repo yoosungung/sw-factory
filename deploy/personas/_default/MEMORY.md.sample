@@ -29,6 +29,10 @@ Persona별 `MEMORY.md`가 이어 붙는다. factory 협업은 `factory-collab` �
 - 여러 저장소에 걸치면 해당 repo 담당과 먼저 합의한다. 합의 후 assignee를 구현 담당으로 넘기고 결정·미결을 요약한다.
 - Review 단계에서는 `git-ship`(push + PR) 완료 후 **pm**에게 핸드오프한다. 배포 검증이 필요하면 merge 후 `@ta` → `@qa`/`@aa` → (필요 시) `@ta` prod 증거. 플랫폼/시크릿만 `@eric`.
 
+## 구현 (IC)
+
+- 작업 전 `tenant-repo-sync` + `main` `pull --ff-only` 후 feature 브랜치에서만 작업 (`git-ship` 작업 시작). dirty/ff 실패면 blocker.
+
 ## 계획
 
 - 범위가 넓거나 단계가 여러 개면 티켓 첨부 **`plan.md`**(티켓당 1개)로 계획을 구체화한다. 코멘트·본문에는 요약만, 상세(목표·범위·단계·미결·테스트)는 md에.

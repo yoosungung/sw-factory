@@ -17,6 +17,14 @@ alwaysApply: true
 - **Refine** — Modify only lines directly related to the request.
 - **Goal-driven execution** — Test fail → Test pass → Verify. Write `Step → Verify` when multi-step.
 
+## Start of ticket work
+
+Tools: Sync = `tenant-repo-sync`, Branch/ship = `git-ship`
+
+1. `get_ticket` / `get_comments` (및 `plan.md`) 후 **구현 전에** product repo를 최신 `main`으로 맞춘다 (`git pull --ff-only`). persona `repos/`면 `tenant-repo-sync`.
+2. dirty 또는 ff-only 실패 → 티켓 blocker + `@eric`, 코딩 시작 금지.
+3. `main`에 직접 커밋하지 않는다. `feature/<ticket>-<slug>`에서만 작업.
+
 ## Review After Ticket Development
 
 Tools: Remote ship = `git-ship`, Ticket = `factory-collab`

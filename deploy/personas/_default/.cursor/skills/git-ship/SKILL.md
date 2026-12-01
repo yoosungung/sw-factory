@@ -19,12 +19,26 @@ description: >-
 6. PR 열림 — `gh pr create` 또는 기존 PR 갱신
 7. factory: 리뷰 의도 + assignee → **pm**, 코멘트에 PR URL·`@pm`
 
-## 절차
+## 작업 시작 (구현 전)
+
+새 작업·재착수 모두 **최신 `main`에서** 시작한다. persona `repos/`면 먼저 `tenant-repo-sync`.
+
+```bash
+cd <persona-repos-checkout>
+git status   # dirty면 stash 금지 → 티켓 blocker + 중단
+git checkout main
+git pull --ff-only origin main
+# 신규: git checkout -b feature/<ticket>-<slug>
+# 재개: git checkout feature/<ticket>-<slug>  (필요 시 origin/main merge; rebase·force 금지)
+```
+
+`pull --ff-only` 실패·dirty → Active에 blocker + `@eric` 후 중단. `main`에 직접 커밋하지 않는다.
+
+## 절차 (리뷰 핸드오프)
 
 ```bash
 cd <persona-repos-checkout>
 git status
-git checkout -b feature/<ticket>-<slug>
 git add <files>
 git commit -m "..."
 git push -u origin HEAD

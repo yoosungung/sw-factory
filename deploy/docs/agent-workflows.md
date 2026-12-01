@@ -105,26 +105,28 @@ New → In Progress → Review → Deploying Test → QA → Deploying Prod → 
 
 ## 3. developer (IC)
 
-**스킬:** `_default` `factory-collab` / `git-ship` / `agent-workflow` · repo `AGENTS.md`.
+**스킬:** `_default` `factory-collab` / `tenant-repo-sync` / `git-ship` / `agent-workflow` · repo `AGENTS.md`.
 
 ### 3.1 흐름
 
 ```
 @mention 또는 assignee(In Progress)
   → get_ticket / get_comments / plan.md
+  → tenant-repo-sync + main pull --ff-only → feature 브랜치 (git-ship 작업 시작)
   → 구현 (TDD: fail → pass → verify)
   → test 증거 코멘트
   → git-ship (commit · push · PR)  ← 사람이 push 하지 않음
   → status Review, assignee pm, @pm + PR URL
   → CI/피드백 대기 = 침묵 (되멘션 금지)
-  → (merge 후 bounce) 부분 수정만 재착수
+  → (merge 후 bounce) 다시 main pull 후 부분 수정만 재착수
 ```
 
 ### 3.2 규칙
 
 - Active ticket만 write.
+- **구현 전** 항상 `main`을 `pull --ff-only`로 맞춘 뒤 feature 브랜치에서만 작업 (`tenant-repo-sync` / `git-ship`). dirty·ff 실패면 blocker.
 - Review 핸드오프 **전**에 원격 PR이 있어야 한다(`git-ship`).
-- force-push / hard reset 금지.
+- force-push / hard reset 금지. `main` 직커밋 금지.
 - 설계·계약 단독 확정 금지 → 코멘트 + `@mention`.
 - 디버그: 재현 → 가설 → 증거 → 수정. 가설 2회 실패 시 티켓에 증거 + `@mention`.
 - **`rhwp-batch-upstream-check`:** IC `rhwp_batch` 매일. edwardkim/rhwp Release → `rhwp/` 복사·테스트·같은 `v*` 태그(Action). 스킬 `rhwp-upstream-sync`.
