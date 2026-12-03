@@ -13,6 +13,7 @@ settings:
   max_queue_per_persona: 32
   cursor_listen: 127.0.0.1:8080
   poll_interval_ms: 3000
+  # client_ids: []  # A14 Space partition; omit/[] = all spaces
 
 prompts:
   ticket_created: "Ticket {ticket_id} created. Read via MCP then act. Active ticket_id={ticket_id}"

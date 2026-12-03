@@ -11,6 +11,7 @@ type AgentEventRow = {
   event_type: string;
   ticket_id: string | null;
   project_id: string | null;
+  client_id: string | null;
   actor_user_id: string;
   assignee_user_id: string | null;
   payload_json: string;
@@ -18,6 +19,41 @@ type AgentEventRow = {
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Parse `client_ids` query (comma and/or repeated). null = omitted (legacy all). */
+function parseClientIdsQuery(
+  rawValues: string[],
+): { ok: true; ids: string[] | null } | { ok: false } {
+  if (rawValues.length === 0) return { ok: true, ids: null };
+  const ids = [
+    ...new Set(
+      rawValues.flatMap((v) =>
+        v
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ),
+    ),
+  ];
+  if (ids.length === 0 || ids.some((id) => !UUID_RE.test(id))) {
+    return { ok: false };
+  }
+  return { ok: true, ids };
+}
+
+function clientIdsFromRequest(c: {
+  req: { queries: (key: string) => string[]; query: (key: string) => string | undefined };
+}): ReturnType<typeof parseClientIdsQuery> {
+  const repeated = c.req.queries("client_ids") ?? [];
+  const single = c.req.query("client_ids");
+  const raw =
+    repeated.length > 0
+      ? repeated
+      : single !== undefined
+        ? [single]
+        : [];
+  return parseClientIdsQuery(raw);
+}
 
 async function resolveTargetUserId(
   db: D1Database,
@@ -62,10 +98,20 @@ agentRoutes.get("/events", async (c) => {
     ? Math.min(Math.max(Math.floor(limitRaw), 1), 500)
     : 100;
 
-  let sql = `SELECT id, at, event_type, ticket_id, project_id,
+  const clientIdsParsed = clientIdsFromRequest(c);
+  if (!clientIdsParsed.ok) return c.json({ error: "invalid_client_ids" }, 400);
+  const clientIds = clientIdsParsed.ids;
+
+  let sql = `SELECT id, at, event_type, ticket_id, project_id, client_id,
                     actor_user_id, assignee_user_id, payload_json
              FROM agent_event_log`;
   const binds: (string | number)[] = [];
+  const where: string[] = [];
+
+  if (clientIds) {
+    where.push(`client_id IN (${clientIds.map(() => "?").join(", ")})`);
+    binds.push(...clientIds);
+  }
 
   if (afterId) {
     const anchor = await c.env.DB.prepare(
@@ -74,10 +120,11 @@ agentRoutes.get("/events", async (c) => {
       .bind(afterId)
       .first<{ at: string }>();
     if (!anchor) return c.json({ error: "invalid_after_id" }, 400);
-    sql += ` WHERE (at > ? OR (at = ? AND id > ?))`;
+    where.push(`(at > ? OR (at = ? AND id > ?))`);
     binds.push(anchor.at, anchor.at, afterId);
   }
 
+  if (where.length) sql += ` WHERE ${where.join(" AND ")}`;
   sql += ` ORDER BY at ASC, id ASC LIMIT ?`;
   binds.push(limit);
 
@@ -96,6 +143,7 @@ agentRoutes.get("/events", async (c) => {
       event_type: row.event_type,
       ticket_id: row.ticket_id,
       project_id: row.project_id,
+      client_id: row.client_id,
       actor_user_id: row.actor_user_id,
       assignee_user_id: row.assignee_user_id,
       payload,
@@ -106,14 +154,40 @@ agentRoutes.get("/events", async (c) => {
 });
 
 agentRoutes.get("/flow-gates", async (c) => {
-  const inProgress = await c.env.DB.prepare(
-    `SELECT 1 AS ok FROM tickets WHERE status = 'in_progress' LIMIT 1`,
-  ).first<{ ok: number }>();
-  const flowActive = await c.env.DB.prepare(
-    `SELECT 1 AS ok FROM tickets
-     WHERE status IN ('in_progress', 'review', 'deploying_test', 'qa', 'deploying_prod')
-     LIMIT 1`,
-  ).first<{ ok: number }>();
+  const clientIdsParsed = clientIdsFromRequest(c);
+  if (!clientIdsParsed.ok) return c.json({ error: "invalid_client_ids" }, 400);
+  const clientIds = clientIdsParsed.ids;
+
+  const flowStatuses = `('in_progress', 'review', 'deploying_test', 'qa', 'deploying_prod')`;
+
+  let inProgressSql: string;
+  let flowActiveSql: string;
+  const binds: string[] = [];
+
+  if (clientIds) {
+    const placeholders = clientIds.map(() => "?").join(", ");
+    inProgressSql = `SELECT 1 AS ok FROM tickets t
+      JOIN projects p ON p.id = t.project_id
+      WHERE t.status = 'in_progress' AND p.client_id IN (${placeholders})
+      LIMIT 1`;
+    flowActiveSql = `SELECT 1 AS ok FROM tickets t
+      JOIN projects p ON p.id = t.project_id
+      WHERE t.status IN ${flowStatuses} AND p.client_id IN (${placeholders})
+      LIMIT 1`;
+    binds.push(...clientIds);
+  } else {
+    inProgressSql = `SELECT 1 AS ok FROM tickets WHERE status = 'in_progress' LIMIT 1`;
+    flowActiveSql = `SELECT 1 AS ok FROM tickets
+      WHERE status IN ${flowStatuses}
+      LIMIT 1`;
+  }
+
+  const inProgress = await c.env.DB.prepare(inProgressSql)
+    .bind(...binds)
+    .first<{ ok: number }>();
+  const flowActive = await c.env.DB.prepare(flowActiveSql)
+    .bind(...binds)
+    .first<{ ok: number }>();
   return c.json({
     in_progress: !!inProgress,
     flow_active: !!flowActive,

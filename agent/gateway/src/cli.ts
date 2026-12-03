@@ -58,6 +58,7 @@ async function main() {
     retryMaxAttempts: 5,
     schedules: file.settings.schedules ?? [],
     successChecks: file.settings.success_checks ?? [],
+    clientIds: file.settings.client_ids,
     hitlMail: hitlMailFromEnv(),
   };
 
@@ -73,6 +74,7 @@ async function main() {
       cursor: config.cursorBaseUrl,
       dataDir,
       intervalMs,
+      clientIds: config.clientIds ?? null,
     }),
   );
 

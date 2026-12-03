@@ -14,6 +14,8 @@ export type AgentEvent = {
   event_type: AgentEventType | string;
   ticket_id: string | null;
   project_id: string | null;
+  /** Space snapshot from Worker (A14). */
+  client_id?: string | null;
   actor_user_id: string;
   assignee_user_id: string | null;
   payload: Record<string, unknown>;
@@ -52,6 +54,8 @@ export type GatewayConfig = {
   retryMaxAttempts: number;
   schedules?: LoadedSchedule[];
   successChecks?: string[];
+  /** Space partition (A14). Undefined/empty = poll all spaces. */
+  clientIds?: string[];
   /** Ops HITL Gmail; omit/undefined = disabled. */
   hitlMail?: HitlMailConfig;
 };

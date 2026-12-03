@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { formatTickError } from "../src/errors";
+import { fetchFlowGates } from "../src/flow-gates";
 import { pullEvents } from "../src/tail";
 
 describe("formatTickError", () => {
@@ -73,5 +74,36 @@ describe("pullEvents retry", () => {
       }),
     ).rejects.toThrow(/fetch failed/);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("appends client_ids to events and flow-gates URLs", async () => {
+    const space = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    const seen: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      seen.push(String(input));
+      return new Response(
+        JSON.stringify({ events: [], in_progress: false, flow_active: false }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    await pullEvents({
+      factoryBaseUrl: "http://factory.test",
+      sessionCookie: "lt_session=x",
+      afterId: null,
+      limit: 10,
+      clientIds: [space],
+      fetchImpl,
+      retry: { attempts: 1, backoffMs: 0 },
+    });
+    expect(seen[0]).toContain(`client_ids=${space}`);
+
+    await fetchFlowGates({
+      factoryBaseUrl: "http://factory.test",
+      sessionCookie: "lt_session=x",
+      clientIds: [space],
+      fetchImpl,
+    });
+    expect(seen[1]).toContain(`/api/agent/flow-gates?client_ids=${space}`);
   });
 });

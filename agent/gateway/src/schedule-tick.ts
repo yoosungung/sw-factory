@@ -43,6 +43,7 @@ export async function tickSchedules(opts: {
       snapshot = await fetchFlowGates({
         factoryBaseUrl: opts.config.factoryBaseUrl,
         sessionCookie: opts.config.sessionCookie,
+        clientIds: opts.config.clientIds,
         fetchImpl: opts.fetchImpl,
       });
     }

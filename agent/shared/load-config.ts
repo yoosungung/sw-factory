@@ -49,6 +49,9 @@ export type LoadedSchedule = {
   success_checks?: string[];
 };
 
+const CLIENT_ID_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export type AgentsFile = {
   factory_base_url: string;
   settings: {
@@ -61,6 +64,8 @@ export type AgentsFile = {
     poll_interval_ms?: number;
     success_checks?: string[];
     schedules?: LoadedSchedule[];
+    /** Space partition (A14). Omit/[] = all spaces (legacy single-GW). */
+    client_ids?: string[];
   };
   prompts: LoadedPrompts;
   repos?: LoadedRepo[];
@@ -145,6 +150,33 @@ function validateSchedules(doc: AgentsFile): void {
   }
 }
 
+/** Normalize settings.client_ids: omit/[] → undefined (legacy all). */
+export function normalizeClientIds(raw: unknown): string[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new Error("invalid agents.yaml settings.client_ids: need string[]");
+  }
+  if (raw.length === 0) return undefined;
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== "string" || !CLIENT_ID_UUID_RE.test(item.trim())) {
+      throw new Error(
+        "invalid agents.yaml settings.client_ids: each entry must be a UUID",
+      );
+    }
+    const id = item.trim();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  return ids.length ? ids : undefined;
+}
+
+function validateClientIds(doc: AgentsFile): void {
+  doc.settings.client_ids = normalizeClientIds(doc.settings.client_ids);
+}
+
 export async function loadAgentsYaml(path: string): Promise<AgentsFile> {
   const raw = await readFile(path, "utf8");
   const doc = parseYaml(raw) as AgentsFile;
@@ -155,6 +187,7 @@ export async function loadAgentsYaml(path: string): Promise<AgentsFile> {
   doc.repos = doc.repos ?? [];
   validateAgentRepoRefs(doc);
   validateSchedules(doc);
+  validateClientIds(doc);
   return doc;
 }
 

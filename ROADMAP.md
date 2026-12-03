@@ -78,6 +78,7 @@
 | **A11** | macOS 새벽 위생 재기동 + R2 active-run 실패 시 세션 drop (zombie sticky 방지) | `daily-restart` LaunchAgent·`restart` 시 sticky 비움; R2 후 prompt 404→rebind 테스트 green | done |
 | **A12** | mm(마케터) — HITL topic-radar/comment-draft + 제품 `.factory/marketing.yaml` | docs·persona overlay·agents wire·macmini 배포; 로그인 크롤/자동댓글 없음 | planned |
 | **A13** | gateway HITL Gmail — human `waiting_for_approval` / `@mention` → Eric 메일 | outbox 동일 tick·dedupe·env OAuth; SPA notifications 제품화 없음 | done |
+| **A14** | Space-sharded gateway — `settings.client_ids` 배타 partition + outbox `client_id` + events/flow-gates 필터 | 마이그레이션·필터 API·yaml 로드·멀티 인스턴스 문서; 테스트 green | done |
 
 ## 범위 밖 (Exclude)
 

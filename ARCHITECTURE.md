@@ -18,8 +18,8 @@ sw-factory(Auth, Clients, Projects, Tickets/Milestones, Comments, Files)를 Clou
 10. **범위 밖(Exclude):** LDAP/OIDC, Hyperdrive, timesheets, calendar, notifications(**제품 SPA·API 인앱 알림**; 내부망 gateway의 HITL 메일 ops는 예외 — [agent/gateway](agent/gateway/)), canvas/ideas/wiki/goals(**제품 SPA·API 도메인**; 에이전트 **org-wiki** git/`ORG_WIKI_URL`·km은 [deploy/personas](deploy/personas/)로 유지), plugins, 전역 settings 키-값, access_tokens(PAT/`x-api-key`), 계정별 CRUD 매트릭스(전역 permission scheme). 인증은 세션 쿠키만.
 11. **Agent wake = pull:** Worker는 내부망 agent로 HTTP push하지 않는다. Worker 경유 wake는 D1 `agent_event_log` append뿐이며, 내부망 **[agent/gateway](agent/gateway/)** 가 outbound로 tail한다. 출처: (a) 티켓/코멘트 도메인 mutate, (b) 온디맨드 `POST /api/agent/prompts` → `manual_prompt`. 브라우저·외부는 **Worker HTTP만** 호출한다(#1). gateway 로컬 `schedules[]`·기동 catch-up은 내부망 전용(Worker push 아님).
 12. **gateway vs cursor:** gateway는 이벤트→prompt **배달만**(라우팅·self-echo·debounce·retry). **[agent/cursor](agent/cursor/)** 는 localhost runner + **factory-mcp**로 티켓을 읽고 작업한다. gateway는 MCP/티켓 mutate를 하지 않는다.
-13. **단일 컨테이너 병렬:** agent Pod/컨테이너는 기본 1개. cursor는 parent(SDK 미로드) + **공유 SDK worker pool**; `ticket_id` 뮤텍스. persona는 `max_active_per_persona`까지 서로 다른 티켓을 동시에 처리한다(기본 1). prompt는 **202** 비차단. gateway `acked_id`는 accept 또는 409 `busy`/`skipped_mutex`를 retry에 보관한 뒤 전진한다. 5xx·네트워크 실패는 ack를 멈춘다.
-14. **PVC:** 볼륨 **1개 공유**(`/data`). 작업 상태는 **경로 격리** — `gateway/` vs `workspaces/{persona}/`(MEMORY·chats·git·세션 쿠키 비공유). persona별 PVC N개는 후순위.
+13. **Space partition당 gateway+cursor 1세트:** `agents.yaml` `settings.client_ids`로 Space(client)를 **배타** 배정한다(겹침·커버리지는 운영 계약; Worker lease 없음). 생략/빈 배열은 전 Space(legacy single-GW). 인스턴스마다 별 PVC·별 `GATEWAY_SESSION_COOKIE`·별 checkpoint(`acked_id`). 한 인스턴스 안에서는 cursor parent(SDK 미로드) + **공유 SDK worker pool**; `ticket_id` 뮤텍스. persona는 `max_active_per_persona`까지 서로 다른 티켓을 동시에 처리한다(기본 1). prompt는 **202** 비차단. gateway `acked_id`는 accept 또는 409 `busy`/`skipped_mutex`를 retry에 보관한 뒤 전진한다. 5xx·네트워크 실패는 ack를 멈춘다.
+14. **PVC:** 인스턴스당 볼륨 **1개**(`/data`). 작업 상태는 **경로 격리** — `gateway/` vs `workspaces/{persona}/`(MEMORY·chats·git·세션 쿠키 비공유). persona별 PVC N개는 후순위.
 15. **플랫폼 admin:** `users.is_admin`. 가입(`POST /api/auth/register`)은 열려 있으나 가입만으로는 Space가 없다. admin이 Space People에 초대한 뒤에야 리소스에 접근한다. Ticket/Comment CRUD는 계정별 체크박스가 아니라 Space/Project `owner`|`member`(및 작성자 삭제 가드)로만 결정한다. 시드 admin은 `ADMIN_EMAIL`+`ADMIN_PASSWORD`(없으면 만들지 않음). 마지막 admin은 강등할 수 없다.
 16. **Ticket body format:** `tickets.description`과 `comments.body`는 **Markdown(GFM) 정본**이다. Agent·사람은 MD로 쓰고, SPA는 sanitize 후 렌더한다. `format` 컬럼은 두지 않는다. raw HTML은 계약상 보장하지 않으며, 표시 경로에서만 allowlist sanitize한다.
 
@@ -154,6 +154,7 @@ at TEXT NOT NULL,
 event_type TEXT NOT NULL,
 ticket_id TEXT,
 project_id TEXT,
+client_id TEXT,                 -- Space 스냅샷; project_id→projects.client_id denormalize
 actor_user_id TEXT NOT NULL REFERENCES users(id),
 assignee_user_id TEXT,
 payload_json TEXT NOT NULL DEFAULT '{}'
@@ -167,7 +168,7 @@ PRIMARY KEY (successor_id, blocker_id),
 CHECK (successor_id != blocker_id)
 ```
 
-인덱스: `sessions(user_id)`, `client_members(user_id)`, `project_members(user_id)`, `projects(client_id)`, `project_statuses(project_id, sort_order)`, `tickets(project_id, status, sort_order)`, `tickets(project_id, type)`, `tickets(assignee_id)`, `tickets(due_at)`, `comments(entity_type, entity_id)`, `files(entity_type, entity_id)`, `pending_uploads(ticket_id)`, `pending_uploads(expires_at)`, `ticket_activities(ticket_id, at)`, `agent_event_log(at)`, `agent_event_log(id)`(tail), `ticket_dependencies(blocker_id)`, `ticket_dependencies(successor_id)`.
+인덱스: `sessions(user_id)`, `client_members(user_id)`, `project_members(user_id)`, `projects(client_id)`, `project_statuses(project_id, sort_order)`, `tickets(project_id, status, sort_order)`, `tickets(project_id, type)`, `tickets(assignee_id)`, `tickets(due_at)`, `comments(entity_type, entity_id)`, `files(entity_type, entity_id)`, `pending_uploads(ticket_id)`, `pending_uploads(expires_at)`, `ticket_activities(ticket_id, at)`, `agent_event_log(at)`, `agent_event_log(id)`(tail), `agent_event_log(client_id, at, id)`(space-sharded tail), `ticket_dependencies(blocker_id)`, `ticket_dependencies(successor_id)`.
 
 **FS vs parent:** `milestone_id`는 parent/child만. FS 선행은 `ticket_dependencies`만. `blocker_id === successor.milestone_id`(또는 역)이면 API가 `400 parent_not_fs`. 사이클이면 `400 dependency_cycle`.
 
@@ -276,14 +277,14 @@ CHECK (successor_id != blocker_id)
 
 | Method | Path | 비고 |
 | --- | --- | --- |
-| GET | `/api/agent/events` | query `after_id`, `limit`(기본 100, 최대 500). **세션 인증 필수**(gateway 전용 시스템 유저로 로그인). 응답 `{ events }` — 각 항목에 `payload`(JSON 객체). Worker→agent push 없음. |
-| GET | `/api/agent/flow-gates` | 세션 필수. `{ in_progress, flow_active }` — 공장 전역 티켓 status EXISTS (`in_progress`; dual-loop 활성 컬럼). gateway 스케줄 게이트 전용. |
-| POST | `/api/agent/prompts` | body `{ project_id, target, prompt, ticket_id? }`. **세션 쿠키** 필수. 호출자와 `target` 해석 유저 **모두** 해당 `project_members`. `target`은 `users.name` 우선(대소문자 무시 exact) 또는 `users.id` UUID. `ticket_id`가 있으면 그 티켓은 `project_id` 소속이어야 한다. 성공 시 `agent_event_log`에 `event_type=manual_prompt` 동기 append 후 `{ id, at }` (event 행). Worker→agent push 없음. |
+| GET | `/api/agent/events` | query `after_id`, `limit`(기본 100, 최대 500), optional `client_ids`(콤마 또는 반복). **세션 인증 필수**(gateway 전용 시스템 유저로 로그인). `client_ids`가 있으면 **서버측** `WHERE client_id IN (…) AND keyset` — 클라이언트 필터 금지. 없으면 전 outbox(legacy). 응답 `{ events }` — 각 항목에 `client_id`, `payload`(JSON 객체). Worker→agent push 없음. |
+| GET | `/api/agent/flow-gates` | 세션 필수. query optional `client_ids`. `{ in_progress, flow_active }` — 티켓 status EXISTS (`in_progress`; dual-loop 활성 컬럼). `client_ids`가 있으면 해당 Space `projects`로 스코프; 없으면 공장 전역(legacy). gateway 스케줄 게이트 전용. |
+| POST | `/api/agent/prompts` | body `{ project_id, target, prompt, ticket_id? }`. **세션 쿠키** 필수. 호출자와 `target` 해석 유저 **모두** 해당 `project_members`. `target`은 `users.name` 우선(대소문자 무시 exact) 또는 `users.id` UUID. `ticket_id`가 있으면 그 티켓은 `project_id` 소속이어야 한다. 성공 시 `agent_event_log`에 `event_type=manual_prompt`·`client_id`=`projects.client_id` 동기 append 후 `{ id, at }` (event 행). Worker→agent push 없음. |
 | POST | `/api/agent/hitl-mail` | body `{ to, subject, text, from? }`. **세션 쿠키** 필수(gateway). Worker `HITL_EMAIL`(`send_email` 바인딩, `cloudflare:email` `EmailMessage`)로 ops HITL 메일 발송. `from` 기본값은 `HITL_MAIL_FROM` 또는 `hitl@askwho.net`. 바인딩 미설정 시 `503 email_binding_unavailable`. |
 
-티켓 create/update(필드 변경 시)/delete·코멘트 create 성공 시 Worker가 `agent_event_log`에 동기 append한다. `ticket_updated` payload에는 `changed_fields`와 함께 현재 `status` 스냅샷을 넣는다(gateway HITL 메일 등). FS 자동 해제 시 후속 티켓에 `ticket_updated`를 append하며 payload에 `dependency_cleared: true`, `unblocked_from: [blocker_id,…]`, 필요 시 `changed_fields`·`status`를 넣는다(전용 event_type 없음 — gateway 기존 assignee wake로 충분). tail은 `(at, id)` 키셋(`after_id`로 앵커). 라우팅·prompt는 gateway; 상세는 [agent/gateway/](agent/gateway/).
+티켓 create/update(필드 변경 시)/delete·코멘트 create 성공 시 Worker가 `agent_event_log`에 동기 append한다. 행마다 `client_id`를 `projects.client_id`에서 스냅샷한다(Space-sharded tail). `ticket_updated` payload에는 `changed_fields`와 함께 현재 `status` 스냅샷을 넣는다(gateway HITL 메일 등). FS 자동 해제 시 후속 티켓에 `ticket_updated`를 append하며 payload에 `dependency_cleared: true`, `unblocked_from: [blocker_id,…]`, 필요 시 `changed_fields`·`status`를 넣는다(전용 event_type 없음 — gateway 기존 assignee wake로 충분). tail은 `(at, id)` 키셋(`after_id`로 앵커); `client_ids` 필터 시 `(client_id, at, id)` 인덱스 경로. 라우팅·prompt는 gateway; 상세는 [agent/gateway/](agent/gateway/).
 
-**On-demand prompt (`manual_prompt`):** 스케줄형 온디맨드 wake(계획 parent `24d399f1-9f7d-43c2-912b-9092834c6227`, Option A). outbox 행: `event_type=manual_prompt`, `project_id`, `actor_user_id`=호출자, `assignee_user_id`=해석된 target, `ticket_id`=optional. `payload_json` 예: `{ "prompt": "…", "target": "sw-factory", "target_user_id": "…" }`. gateway는 `schedules[]`/`catch_up`과 같이 **`deliverTicketless`**로 배달한다(`ticket_id` 있으면 Active 스코프 deliver). **Active ticket 스코프:** `ticket_id`가 있으면 prompt에 Active로 넣고 agent는 factory-mcp로 **그 티켓만** 읽고 쓴다. `ticket_id`가 없거나 null이면 티켓리스 — 회신 SoR은 PVC chat·gateway 로그만(신규 chat 테이블·WebSocket 없음; fire-and-forget).
+**On-demand prompt (`manual_prompt`):** 스케줄형 온디맨드 wake(계획 parent `24d399f1-9f7d-43c2-912b-9092834c6227`, Option A). outbox 행: `event_type=manual_prompt`, `project_id`, `client_id`=`projects.client_id`, `actor_user_id`=호출자, `assignee_user_id`=해석된 target, `ticket_id`=optional. `payload_json` 예: `{ "prompt": "…", "target": "sw-factory", "target_user_id": "…" }`. gateway는 `schedules[]`/`catch_up`과 같이 **`deliverTicketless`**로 배달한다(`ticket_id` 있으면 Active 스코프 deliver). **Active ticket 스코프:** `ticket_id`가 있으면 prompt에 Active로 넣고 agent는 factory-mcp로 **그 티켓만** 읽고 쓴다. `ticket_id`가 없거나 null이면 티켓리스 — 회신 SoR은 PVC chat·gateway 로그만(신규 chat 테이블·WebSocket 없음; fire-and-forget).
 
 **Comment @mention:** `comments.body`에서 `@Handle` 토큰을 추출한다(`@pm`/`@PM` 동일). Handle은 `users.name`과 **대소문자 무시 exact** 매칭이며, 대상은 해당 티켓의 **project_members**만. 이메일 중간 `@`(직전이 영숫자)는 제외. 매칭된 `users.id`를 `comment_added` payload의 `mention_user_ids`에 넣어 gateway가 assignee와 함께 라우팅한다.
 

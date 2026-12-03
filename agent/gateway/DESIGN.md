@@ -9,7 +9,7 @@ GitHub 원본 개념: CursorBridge Listener / Router / DeferredDispatch / Resili
 
 | 함 | 안 함 |
 |----|------|
-| `agent_event_log` tail (`after_id`) | 티켓 본문 해석·비즈니스 판단 |
+| `agent_event_log` tail (`after_id`, optional `client_ids`) | 티켓 본문 해석·비즈니스 판단 |
 | assignee / @mention / self-echo / debounce | MCP 호출 |
 | prompt 조립 → cursor에 전달 | `add_comment` / `PATCH ticket` |
 | 로컬 retry 큐 · `acked_id` checkpoint | SDK import / inference |
@@ -38,14 +38,14 @@ agent/gateway/
 
 | 모듈 | 대응 (GH) | 책임 |
 |------|-----------|------|
-| `tail` | Listener + tick | Worker `GET /api/agent/events?after_id=` (네트워크 실패 시 짧은 재시도; `tick_error`에 `cause` 포함) |
+| `tail` | Listener + tick | Worker `GET /api/agent/events?after_id=` (+ `client_ids` when `settings.client_ids` set; 네트워크 실패 시 짧은 재시도; `tick_error`에 `cause` 포함) |
 | `router` | Router | 대상 persona, self-echo skip, mention |
 | `prompts` | `bridge.json` prompts | 이벤트 타입별 템플릿 + Active ticket 스코프 |
 | `dispatch` | RunnerClient | cursor `POST /sessions` · `/prompt` (localhost) |
 | `retry` | ResilientRunnerClient | 409/5xx → `/data/gateway/retry/` 큐 |
 | `checkpoint` | SQLite sessions/ready | `acked_id`는 accept 또는 409 busy/mutex hold 후 전진. 5xx는 정지. `last_catch_up_at` |
 | `loop` | tick | pull → route → dispatch → checkpoint; stdout `msg: tick`의 `dispatched[]`에 `ticket_id`(이벤트 UUID, ticketless는 null) + `ticket_no`(UI issueKey, 예: SWF-EA2D) + `agent_id`(Cursor session) |
-| `schedule-tick` | ScheduleTicker | 로컬 UTC cron · gates · `(id, minute)` dedupe → 티켓리스 `POST /sessions` |
+| `schedule-tick` | ScheduleTicker | 로컬 UTC cron · gates(`flow-gates?client_ids=`) · `(id, minute)` dedupe → 티켓리스 `POST /sessions` |
 | `catch-up` | ReadyCatchupTicker | 기동 시 `prompts.catch_up` 1회 (sessions persona) |
 | `manual-prompt` | (outbox) | `event_type=manual_prompt` → target resolve → `deliverTicketless`(티켓리스) 또는 Active 스코프 `deliverOne`; 동일 payload 분단위 claim dedupe |
 | `hitl-mail` | (ops) | human HITL 감지 → Cloudflare Worker(`/api/agent/hitl-mail`) 또는 Gmail API send; ack 비차단 |
@@ -69,5 +69,7 @@ npm run agent:gateway:build
 ```
 
 환경: `GATEWAY_SESSION_COOKIE`, 선택 `FACTORY_BASE_URL`, `CURSOR_API_KEY`(실 SDK; 없으면/`--mock`이면 mock), HITL Gmail 변수(위).
+
+**Space shard (A14):** `agents.yaml` `settings.client_ids: [uuid, …]`로 이 인스턴스가 담당할 Space를 고정한다. 생략/`[]` = 전 Space(legacy single-GW). 멀티 인스턴스 시 **배타 partition**(겹침·커버리지는 운영 계약; Worker lease 없음), 인스턴스마다 **별 PVC**·**별 `GATEWAY_SESSION_COOKIE`**·별 `acked_id`. events/flow-gates는 서버측 `client_ids` 필터만 사용(클라이언트 스킵 금지). persona는 해당 Space project_members여야 wake된다.
 
 **배포:** Docker entrypoint·macOS `run-gateway.sh`는 `sw-factory-gateway` 바이너리가 있으면 그걸 쓰고, 없으면 기존 `tsx` 경로로 폴백한다. cursor/persona seed는 Node 유지(이미지에서 Node 제거는 별 범위).

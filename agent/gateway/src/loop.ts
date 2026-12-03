@@ -297,6 +297,7 @@ export async function tick(deps: TickDeps): Promise<TickResult> {
     sessionCookie: config.sessionCookie,
     afterId: checkpoint.acked_id,
     limit: config.pollLimit,
+    clientIds: config.clientIds,
     fetchImpl: deps.fetchImpl,
   });
 

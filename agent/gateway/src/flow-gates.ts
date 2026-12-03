@@ -3,10 +3,16 @@ import type { FlowGates } from "./schedule";
 export async function fetchFlowGates(opts: {
   factoryBaseUrl: string;
   sessionCookie: string;
+  clientIds?: string[];
   fetchImpl?: typeof fetch;
 }): Promise<FlowGates | null> {
   const fetchFn = opts.fetchImpl ?? fetch;
-  const url = `${opts.factoryBaseUrl.replace(/\/$/, "")}/api/agent/flow-gates`;
+  const qs = new URLSearchParams();
+  if (opts.clientIds && opts.clientIds.length > 0) {
+    qs.set("client_ids", opts.clientIds.join(","));
+  }
+  const q = qs.toString();
+  const url = `${opts.factoryBaseUrl.replace(/\/$/, "")}/api/agent/flow-gates${q ? `?${q}` : ""}`;
   try {
     const res = await fetchFn(url, {
       headers: { Cookie: opts.sessionCookie },

@@ -2,7 +2,7 @@
 
 ## 배치
 
-내부망 **컨테이너 1개**에 gateway 프로세스와 [agent/cursor](../../cursor/)가 공존한다. Worker(Cloudflare)는 공인 API만 노출하고 내부망으로 push하지 않는다.
+내부망 **Space partition당 컨테이너 1개**에 gateway 프로세스와 [agent/cursor](../../cursor/)가 공존한다(`settings.client_ids`). 생략 시 전 Space(legacy). Worker(Cloudflare)는 공인 API만 노출하고 내부망으로 push하지 않는다.
 
 ```mermaid
 flowchart LR
@@ -10,12 +10,12 @@ flowchart LR
     API[Worker_API]
     Log[(agent_event_log)]
   end
-  subgraph intranet [Internal_one_container]
+  subgraph intranet [Internal_one_container_per_partition]
     GW[agent_gateway]
     CUR[agent_cursor]
   end
   API --> Log
-  GW -->|HTTPS_tail_after_id| API
+  GW -->|"HTTPS_tail_after_id_client_ids"| API
   GW -->|"localhost prompt"| CUR
 ```
 

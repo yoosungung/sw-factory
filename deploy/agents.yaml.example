@@ -17,6 +17,11 @@ settings:
   max_queue_per_persona: 32
   cursor_listen: 127.0.0.1:8080
   poll_interval_ms: 3000
+  # Space partition (A14): exclusive client UUIDs this gateway+cursor owns.
+  # Omit or [] = all spaces (legacy single-GW). Multi-instance: non-overlapping lists,
+  # separate PVC + GATEWAY_SESSION_COOKIE per instance.
+  # client_ids:
+  #   - aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
   success_checks:
     - Read Active ticket via factory-mcp before writing.
     - Leave an add_comment outcome on the Active ticket when work progressed.

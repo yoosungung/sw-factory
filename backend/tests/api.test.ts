@@ -1577,6 +1577,133 @@ describe("A1 agent event log", () => {
   });
 });
 
+describe("A14 space-sharded events / flow-gates", () => {
+  it("stores client_id on append and filters events by client_ids", async () => {
+    const { cookie } = await register("ShardActor", { admin: true });
+    const spaceA = await createClient(cookie, "ShardA");
+    const spaceB = await createClient(cookie, "ShardB");
+    const projA = await request(
+      "/api/projects",
+      { method: "POST", body: JSON.stringify({ name: "ProjA", client_id: spaceA }) },
+      cookie,
+    );
+    const projB = await request(
+      "/api/projects",
+      { method: "POST", body: JSON.stringify({ name: "ProjB", client_id: spaceB }) },
+      cookie,
+    );
+    const projectA = (projA.json.project as Json).id as string;
+    const projectB = (projB.json.project as Json).id as string;
+
+    const baseline = await request("/api/agent/events?limit=500", {}, cookie);
+    const afterId = (baseline.json.events as Json[]).at(-1)?.id as string | undefined;
+
+    const tA = await request(
+      `/api/projects/${projectA}/tickets`,
+      { method: "POST", body: JSON.stringify({ title: "A ticket", type: "task" }) },
+      cookie,
+    );
+    const tB = await request(
+      `/api/projects/${projectB}/tickets`,
+      { method: "POST", body: JSON.stringify({ title: "B ticket", type: "task" }) },
+      cookie,
+    );
+    const ticketA = (tA.json.ticket as Json).id as string;
+    const ticketB = (tB.json.ticket as Json).id as string;
+
+    const pullPath = afterId
+      ? `/api/agent/events?after_id=${afterId}&limit=50`
+      : "/api/agent/events?limit=50";
+    const all = await request(pullPath, {}, cookie);
+    expect(all.status).toBe(200);
+    const created = (all.json.events as Json[]).filter(
+      (e) => e.event_type === "ticket_created" && (e.ticket_id === ticketA || e.ticket_id === ticketB),
+    );
+    expect(created).toHaveLength(2);
+    expect(created.find((e) => e.ticket_id === ticketA)?.client_id).toBe(spaceA);
+    expect(created.find((e) => e.ticket_id === ticketB)?.client_id).toBe(spaceB);
+
+    const filteredA = await request(
+      afterId
+        ? `/api/agent/events?after_id=${afterId}&limit=50&client_ids=${spaceA}`
+        : `/api/agent/events?limit=50&client_ids=${spaceA}`,
+      {},
+      cookie,
+    );
+    expect(filteredA.status).toBe(200);
+    const onlyA = (filteredA.json.events as Json[]).filter(
+      (e) => e.event_type === "ticket_created",
+    );
+    expect(onlyA.every((e) => e.client_id === spaceA)).toBe(true);
+    expect(onlyA.some((e) => e.ticket_id === ticketA)).toBe(true);
+    expect(onlyA.some((e) => e.ticket_id === ticketB)).toBe(false);
+
+    const filteredBoth = await request(
+      afterId
+        ? `/api/agent/events?after_id=${afterId}&limit=50&client_ids=${spaceA},${spaceB}`
+        : `/api/agent/events?limit=50&client_ids=${spaceA},${spaceB}`,
+      {},
+      cookie,
+    );
+    expect(filteredBoth.status).toBe(200);
+    const both = (filteredBoth.json.events as Json[]).filter(
+      (e) => e.ticket_id === ticketA || e.ticket_id === ticketB,
+    );
+    expect(both).toHaveLength(2);
+
+    const bad = await request("/api/agent/events?client_ids=not-a-uuid", {}, cookie);
+    expect(bad.status).toBe(400);
+    expect(bad.json.error).toBe("invalid_client_ids");
+  });
+
+  it("scopes flow-gates EXISTS to client_ids", async () => {
+    const owner = await register("ShardGate", { admin: true });
+    const spaceQuiet = await createClient(owner.cookie, "QuietSpace");
+    const spaceBusy = await createClient(owner.cookie, "BusySpace");
+    const quietProj = await request(
+      "/api/projects",
+      { method: "POST", body: JSON.stringify({ name: "Quiet", client_id: spaceQuiet }) },
+      owner.cookie,
+    );
+    const busyProj = await request(
+      "/api/projects",
+      { method: "POST", body: JSON.stringify({ name: "Busy", client_id: spaceBusy }) },
+      owner.cookie,
+    );
+    const busyProjectId = (busyProj.json.project as Json).id as string;
+    void quietProj;
+
+    const created = await request(
+      `/api/projects/${busyProjectId}/tickets`,
+      { method: "POST", body: JSON.stringify({ title: "Busy flow", type: "task" }) },
+      owner.cookie,
+    );
+    const ticketId = (created.json.ticket as Json).id as string;
+    await request(
+      `/api/tickets/${ticketId}`,
+      { method: "PATCH", body: JSON.stringify({ status: "in_progress" }) },
+      owner.cookie,
+    );
+
+    const quietGates = await request(
+      `/api/agent/flow-gates?client_ids=${spaceQuiet}`,
+      {},
+      owner.cookie,
+    );
+    expect(quietGates.status).toBe(200);
+    expect(quietGates.json.in_progress).toBe(false);
+    expect(quietGates.json.flow_active).toBe(false);
+
+    const busyGates = await request(
+      `/api/agent/flow-gates?client_ids=${spaceBusy}`,
+      {},
+      owner.cookie,
+    );
+    expect(busyGates.json.in_progress).toBe(true);
+    expect(busyGates.json.flow_active).toBe(true);
+  });
+});
+
 describe("platform admin", () => {
   it("forbids space create for non-admin and lists users for admin", async () => {
     const member = await register("Normie");

@@ -17,6 +17,7 @@ export async function pullEvents(opts: {
   sessionCookie: string;
   afterId: string | null;
   limit: number;
+  clientIds?: string[];
   fetchImpl?: typeof fetch;
   retry?: PullRetry;
 }): Promise<AgentEvent[]> {
@@ -25,6 +26,9 @@ export async function pullEvents(opts: {
   const qs = new URLSearchParams();
   if (opts.afterId) qs.set("after_id", opts.afterId);
   qs.set("limit", String(opts.limit));
+  if (opts.clientIds && opts.clientIds.length > 0) {
+    qs.set("client_ids", opts.clientIds.join(","));
+  }
   const url = `${base}/api/agent/events?${qs}`;
   const attempts = opts.retry?.attempts ?? DEFAULT_ATTEMPTS;
   const backoffMs = opts.retry?.backoffMs ?? DEFAULT_BACKOFF_MS;

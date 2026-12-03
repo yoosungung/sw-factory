@@ -114,7 +114,7 @@ erDiagram
 | `comments` | `entity_type`+`entity_id` (MVP: ticket), `body`, `author_id` |
 | `files` | `entity_type`+`entity_id`, `r2_key`, `filename`/`mime`/`size`, `uploaded_by` |
 | `ticket_activities` | 티켓 필드 변경 로그 |
-| `agent_event_log` | agent wake outbox (티켓/코멘트 mutate append; `ticket_id` FK 없음) |
+| `agent_event_log` | agent wake outbox (`client_id` Space 스냅샷; `ticket_id` FK 없음; A14 shard) |
 
 칸반: 컬럼 = `project_statuses` 정렬순. `category=done`은 기본 최근 7일(`DONE_ARCHIVE_DAYS`)만 표시, 초과분은 archived Done. 28일(`DONE_PURGE_DAYS`) 초과 Done은 Cron이 티켓·연결 리소스를 물리 삭제(마일스톤↔자식 독립).  
 타임라인: `date_from`/`date_to` NOT NULL (`GET …/timeline`). 비어 있으면 생성/PATCH에서 UTC date 자동 채움(요청 필드가 있으면 유지). 기존 행은 `0007_timeline_status_dates` 백필.
@@ -200,9 +200,9 @@ erDiagram
 
 | REST | 비고 |
 | --- | --- |
-| `GET /api/agent/events` | `after_id`, `limit`; 세션 필수; mutate append는 tickets/comments 경로 |
-| `GET /api/agent/flow-gates` | `{ in_progress, flow_active }` EXISTS; 세션 필수 |
-| `POST /api/agent/prompts` | `{ project_id, target, prompt, ticket_id? }` → `manual_prompt` append; 호출자·target project member |
+| `GET /api/agent/events` | `after_id`, `limit`, optional `client_ids`; 세션 필수; mutate append는 tickets/comments 경로 |
+| `GET /api/agent/flow-gates` | `{ in_progress, flow_active }` EXISTS; optional `client_ids` Space 스코프; 세션 필수 |
+| `POST /api/agent/prompts` | `{ project_id, target, prompt, ticket_id? }` → `manual_prompt` append(`client_id`); 호출자·target project member |
 | `POST /api/agent/hitl-mail` | `{ to, subject, text, from? }` → `HITL_EMAIL`(`send_email` 바인딩) 발송; 세션 필수 |
 
 ### 4.7 에러
@@ -271,6 +271,7 @@ backend/src/
 | Cursor 페이징 · Done 기간 필터 · Presigned upload · 세션 Cron | **구현됨** | M7 |
 | `version` 409 · `ticket_activities` | **구현됨** | M8 |
 | `agent_event_log` · `GET /api/agent/events` | **구현됨** | A1 |
+| `client_id` outbox · events/flow-gates `client_ids` | **구현됨** | A14 |
 | `POST /api/agent/prompts` → `manual_prompt` | **구현됨** | Option A |
 | `GET /api/agent/flow-gates` · comment PATCH | **구현됨** | A8–A9 |
 | 플랫폼 admin · Space 생성 가드 | **구현됨** | M9 |
