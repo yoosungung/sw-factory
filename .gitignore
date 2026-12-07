@@ -23,7 +23,8 @@ agent/.tmp-test
 
 # agents.yaml.example / agents.yaml.sample → agents.yaml
 **/agents.yaml
-deploy/agents.*.yaml
+**/agents.*.yaml
+**/agents.yaml.*
 
 # persona MCP session cookies (seed / PVC)
 **/session.cookie
@@ -31,6 +32,7 @@ deploy/agents.*.yaml
 
 # local Docker PVC mount
 deploy/local/.local-data/
+deploy/backups/
 
 # k8s Secret copied from secret.example.yaml
 deploy/k8s/secret.yaml
