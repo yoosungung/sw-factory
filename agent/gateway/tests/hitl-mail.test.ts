@@ -74,6 +74,7 @@ describe("detectHitlMail", () => {
     expect(detectHitlMail(event, [PM, ADMIN])).toEqual({
       kind: "approval",
       ticket_id: "t1",
+      recipient_user_ids: [ADMIN.user_id],
     });
   });
 
@@ -122,6 +123,7 @@ describe("detectHitlMail", () => {
     expect(detectHitlMail(event, [PM, ADMIN])).toEqual({
       kind: "mention",
       ticket_id: "t2",
+      recipient_user_ids: [ADMIN.user_id],
     });
   });
 
@@ -155,7 +157,11 @@ describe("composeMessage human labels", () => {
   it("puts title in subject and persona/project names in body", () => {
     const msg = composeMessage(
       baseEvent,
-      { kind: "approval", ticket_id: baseEvent.ticket_id! },
+      {
+        kind: "approval",
+        ticket_id: baseEvent.ticket_id!,
+        recipient_user_ids: [ADMIN.user_id],
+      },
       "eric@example.com",
       "https://factory.example",
       {
@@ -181,7 +187,11 @@ describe("composeMessage human labels", () => {
   it("falls back to ticket_no in subject when title is absent", () => {
     const msg = composeMessage(
       baseEvent,
-      { kind: "mention", ticket_id: baseEvent.ticket_id! },
+      {
+        kind: "mention",
+        ticket_id: baseEvent.ticket_id!,
+        recipient_user_ids: [ADMIN.user_id],
+      },
       "eric@example.com",
       "https://factory.example",
       {
@@ -339,8 +349,45 @@ describe("maybeSendHitlMail", () => {
       mail,
     });
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.to).toBe("eric@example.com");
+    expect(sent[0]!.to).toBe(ADMIN.email);
     expect(sent[0]!.subject).toContain("waiting_for_approval");
+  });
+
+  it("sends to human persona email, not legacy mail.to and never to sessions agents", async () => {
+    const dataDir = await tempDir();
+    const sent: string[] = [];
+    const human = {
+      name: "lee",
+      user_id: "user-lee",
+      email: "leebh@didim.com",
+      persona: "admin",
+      type: "human" as const,
+    };
+    await maybeSendHitlMail({
+      event: {
+        id: "e-human-to",
+        at: "2026-01-01T00:00:00.000Z",
+        event_type: "ticket_updated",
+        ticket_id: "t-human",
+        project_id: "p1",
+        actor_user_id: PM.user_id,
+        assignee_user_id: human.user_id,
+        payload: {
+          changed_fields: ["status"],
+          status: "waiting_for_approval",
+        },
+      },
+      agents: [PM, human],
+      dataDir,
+      factoryBaseUrl: "https://factory.example",
+      mail: {
+        to: "ops-legacy@example.com",
+        sendMail: async (msg) => {
+          sent.push(msg.to);
+        },
+      },
+    });
+    expect(sent).toEqual(["leebh@didim.com"]);
   });
 
   it("no-ops when mail config missing", async () => {
@@ -433,7 +480,7 @@ describe("maybeSendHitlMail", () => {
     const headers = mailCall!.init?.headers as Record<string, string>;
     expect(headers.cookie).toBe("lt_session=test-session");
     const parsed = JSON.parse(String(mailCall!.init?.body)) as Record<string, string>;
-    expect(parsed.to).toBe("eric@example.com");
+    expect(parsed.to).toBe(ADMIN.email);
     expect(parsed.from).toBe("hitl@askwho.net");
     expect(parsed.subject).toContain("waiting_for_approval");
   });

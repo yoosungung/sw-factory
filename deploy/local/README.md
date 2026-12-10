@@ -64,7 +64,7 @@ macOS에서 크래시 자동 재기동: [../../scripts/macos/README.md](../../sc
 | `AGENT_BACKEND` | 아니오 | `mock` 강제 |
 | `AGENTS_FILE` | 아니오 | 기본 `deploy/agents.yaml` |
 | `SKIP_HUMAN` | 아니오 | `1`이면 `type: human` 등록 생략 |
-| `HITL_MAIL_TO` | 아니오 | human HITL 메일 수신(Eric). 설정 시 기본 Cloudflare `send_email`(`/api/agent/hitl-mail`)로 발송; 없으면 no-op |
+| `HITL_MAIL` / `HITL_MAIL_TO` | 아니오 | HITL enable(`HITL_MAIL=1` 또는 `HITL_MAIL_TO` 존재). 수신은 agents.yaml **human** `email`(agent 제외). Cloudflare `/api/agent/hitl-mail` |
 | `HITL_MAIL_FROM` | 아니오 | Cloudflare `send_email` 발신 주소(기본 `hitl@didim.app`) |
 | `HITL_GMAIL_CLIENT_ID` / `CLIENT_SECRET` / `REFRESH_TOKEN` | 아니오 | 선택적 Gmail OAuth 오버라이드. 생략 시 Cloudflare `send_email` 사용 |
 | `HITL_MAIL_TTL_MS` | 아니오 | 동일 ticket+kind 재발송 억제(기본 30분) |

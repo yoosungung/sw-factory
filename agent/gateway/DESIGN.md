@@ -18,7 +18,7 @@ GitHub 원본 개념: CursorBridge Listener / Router / DeferredDispatch / Resili
 
 **갭(의도):** FS `dependency_cleared`는 Worker가 후속 `ticket_updated`로 append한다. gateway는 기존 assignee/`ticket_updated` 라우팅만 쓰며 전용 prompt 분기는 두지 않는다.
 
-**HITL mail:** 동일 tick에서 `type: human`에 대한 `waiting_for_approval`(payload `status`) 또는 `@mention`만 메일 발송. 기본 경로는 Worker `POST /api/agent/hitl-mail`(Cloudflare `send_email` 바인딩 `HITL_EMAIL`)이며, `HITL_GMAIL_*` OAuth가 모두 있으면 Gmail API를 쓴다. `HITL_MAIL_TO`가 없으면 no-op. 실패해도 `acked_id`는 막지 않는다. dedupe는 `data-dir/hitl-mail-sent.json`(TTL). Subject/body는 human-facing labels(ticket title·issueKey, project name, agents.yaml persona `name`)를 쓰고, 조회 실패 시 id 폴백.
+**HITL mail:** 동일 tick에서 `type: human`에 대한 `waiting_for_approval`(payload `status`) 또는 human `@mention`만 메일 발송. **수신자는 agents.yaml human의 `email`(담당 assignee / mention 대상)**. `type: sessions` agent는 감지·수신 모두 제외. 기본 경로는 Worker `POST /api/agent/hitl-mail`(`HITL_EMAIL`)이며, `HITL_GMAIL_*`가 모두 있으면 Gmail API. 활성화: `HITL_MAIL=1` 또는 `HITL_MAIL_TO` 존재(레거시 enable). 실패해도 `acked_id`는 막지 않는다. dedupe는 `data-dir/hitl-mail-sent.json`(TTL, key=`ticket:kind:email`). Subject/body는 human-facing labels.
 
 ## Layout
 
@@ -50,7 +50,7 @@ agent/gateway/
 | `manual-prompt` | (outbox) | `event_type=manual_prompt` → target resolve → `deliverTicketless`(티켓리스) 또는 Active 스코프 `deliverOne`; 동일 payload 분단위 claim dedupe |
 | `hitl-mail` | (ops) | human HITL 감지 → Cloudflare Worker(`/api/agent/hitl-mail`) 또는 Gmail API send; ack 비차단 |
 
-환경(선택): `HITL_MAIL_TO`, `HITL_MAIL_FROM`(기본 `hitl@didim.app`), `HITL_GMAIL_CLIENT_ID`, `HITL_GMAIL_CLIENT_SECRET`, `HITL_GMAIL_REFRESH_TOKEN`, `HITL_MAIL_TTL_MS`(기본 1800000).
+환경(선택): `HITL_MAIL=1`(또는 레거시 `HITL_MAIL_TO` 존재로 enable), `HITL_MAIL_FROM`(기본 `hitl@didim.app`), `HITL_GMAIL_*`, `HITL_MAIL_TTL_MS`(기본 1800000).
 
 ## Commands
 

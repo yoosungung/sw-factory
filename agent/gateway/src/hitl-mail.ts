@@ -12,6 +12,8 @@ export type HitlKind = "approval" | "mention";
 export type HitlDetect = {
   kind: HitlKind;
   ticket_id: string;
+  /** Human persona user_ids that should receive mail (sessions agents excluded). */
+  recipient_user_ids: string[];
 };
 
 export type HitlMailMessage = {
@@ -20,7 +22,7 @@ export type HitlMailMessage = {
   text: string;
 };
 
-/** Human-facing labels for ops mail (UUIDs kept off the primary lines). */
+/** Human-facing labels for HITL mail (UUIDs kept off the primary lines). */
 export type HitlLabels = {
   ticketLabel: string;
   ticketTitle?: string;
@@ -33,7 +35,11 @@ export type HitlLabels = {
 export type HitlSendMail = (msg: HitlMailMessage) => Promise<void>;
 
 export type HitlMailConfig = {
-  to: string;
+  /**
+   * Legacy enable flag / unused as primary recipient.
+   * Recipients are human persona emails from agents.yaml.
+   */
+  to?: string;
   /** Optional sender address for Cloudflare send_email (default: Worker HITL_MAIL_FROM or hitl@didim.app). */
   from?: string;
   /** Default 30 minutes. */
@@ -82,16 +88,43 @@ export function detectHitlMail(
     if (!event.assignee_user_id || !humans.has(event.assignee_user_id)) {
       return null;
     }
-    return { kind: "approval", ticket_id: event.ticket_id };
+    return {
+      kind: "approval",
+      ticket_id: event.ticket_id,
+      recipient_user_ids: [event.assignee_user_id],
+    };
   }
 
   if (event.event_type === "comment_added") {
     const hits = mentionIds(event.payload).filter((id) => humans.has(id));
     if (hits.length === 0) return null;
-    return { kind: "mention", ticket_id: event.ticket_id };
+    return {
+      kind: "mention",
+      ticket_id: event.ticket_id,
+      recipient_user_ids: [...new Set(hits)],
+    };
   }
 
   return null;
+}
+
+/** Resolve human persona emails only (sessions/agents skipped). */
+export function resolveHitlRecipientEmails(
+  agents: PersonaConfig[],
+  recipientUserIds: string[],
+): string[] {
+  const byId = new Map(agents.map((a) => [a.user_id, a]));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of recipientUserIds) {
+    const persona = byId.get(id);
+    if (!persona || persona.type !== "human") continue;
+    const email = persona.email?.trim().toLowerCase();
+    if (!email || !email.includes("@") || seen.has(email)) continue;
+    seen.add(email);
+    out.push(email);
+  }
+  return out;
 }
 
 function sentPath(dataDir: string): string {
@@ -359,12 +392,14 @@ function resolveSendMail(
 export function hitlMailFromEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): HitlMailConfig | undefined {
-  const to = env.HITL_MAIL_TO?.trim();
-  if (!to) return undefined;
+  if (env.HITL_MAIL?.trim() === "0") return undefined;
+  const legacyTo = env.HITL_MAIL_TO?.trim();
+  const enabled = env.HITL_MAIL?.trim() === "1" || !!legacyTo;
+  if (!enabled) return undefined;
   const ttlRaw = env.HITL_MAIL_TTL_MS?.trim();
   const ttlMs = ttlRaw ? Number(ttlRaw) : undefined;
   return {
-    to,
+    to: legacyTo || undefined,
     from: env.HITL_MAIL_FROM?.trim() || undefined,
     ttlMs: Number.isFinite(ttlMs) && (ttlMs as number) > 0 ? ttlMs : undefined,
     clientId: env.HITL_GMAIL_CLIENT_ID?.trim() || undefined,
@@ -389,6 +424,9 @@ export async function maybeSendHitlMail(opts: {
   const detect = detectHitlMail(event, agents);
   if (!detect) return;
 
+  const recipients = resolveHitlRecipientEmails(agents, detect.recipient_user_ids);
+  if (recipients.length === 0) return;
+
   const send = resolveSendMail(mail, {
     factoryBaseUrl,
     sessionCookie: opts.sessionCookie,
@@ -398,16 +436,10 @@ export async function maybeSendHitlMail(opts: {
 
   const ttlMs = mail.ttlMs ?? DEFAULT_TTL_MS;
   const nowMs = opts.nowMs ?? Date.now();
-  const key = `${detect.ticket_id}:${detect.kind}`;
 
   try {
     const store = await loadSent(dataDir);
     pruneExpired(store, nowMs, ttlMs);
-    const prev = store.entries[key];
-    if (prev) {
-      const at = Date.parse(prev.at);
-      if (Number.isFinite(at) && nowMs - at <= ttlMs) return;
-    }
 
     const labels = await resolveHitlLabels({
       event,
@@ -417,11 +449,21 @@ export async function maybeSendHitlMail(opts: {
       sessionCookie: opts.sessionCookie,
       fetchImpl: opts.fetchImpl,
     });
-    const msg = composeMessage(event, detect, mail.to, factoryBaseUrl, labels);
-    await send(msg);
 
-    store.entries[key] = { at: new Date(nowMs).toISOString() };
-    await saveSent(dataDir, store);
+    let wrote = false;
+    for (const to of recipients) {
+      const key = `${detect.ticket_id}:${detect.kind}:${to}`;
+      const prev = store.entries[key];
+      if (prev) {
+        const at = Date.parse(prev.at);
+        if (Number.isFinite(at) && nowMs - at <= ttlMs) continue;
+      }
+      const msg = composeMessage(event, detect, to, factoryBaseUrl, labels);
+      await send(msg);
+      store.entries[key] = { at: new Date(nowMs).toISOString() };
+      wrote = true;
+    }
+    if (wrote) await saveSent(dataDir, store);
   } catch (err) {
     console.error(
       JSON.stringify({
