@@ -19,7 +19,7 @@ stdio는 **MCP JSON-RPC**(`initialize` → `notifications/initialized` → `tool
 | `edit_comment` | `PATCH /api/comments/:id` (이벤트 없음) |
 | `set_blocked_by` | `PUT /api/tickets/:id/dependencies` (1급 FS) + 선택 status; soft HTML 마커 write 안 함 |
 | `list_projects` / `get_project` | `/api/projects` … |
-| `list_project_members` | `GET /api/projects/:id/members` (`role` + `lane`) |
+| `list_project_members` | `GET /api/projects/:id/members` (`role` + Space `lane`/`agent_type` 조인) |
 | `search` | `GET /api/search?q=` |
 
 ## 동작 규칙

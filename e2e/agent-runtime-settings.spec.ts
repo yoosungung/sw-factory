@@ -8,9 +8,7 @@ import {
   submitForm,
 } from "./helpers";
 
-test("space agent runtime settings save and project git + agent_type", async ({
-  page,
-}) => {
+test("space agent runtime + Space People lane/agent + project git", async ({ page }) => {
   await loginAsAdmin(page);
   const space = `AgentRt ${Date.now()}`;
   await createSpace(page, space);
@@ -34,6 +32,11 @@ test("space agent runtime settings save and project git + agent_type", async ({
   expect(settings.ok()).toBeTruthy();
   const body = (await settings.json()) as { runtime: { pool_size?: number } };
   expect(body.runtime.pool_size).toBe(3);
+
+  await page.goto(`/clients/${clientId}/settings/people`);
+  await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
+  await expect(page.getByText("Lane", { exact: true })).toBeVisible();
+  await expect(page.getByText("Agent", { exact: true })).toBeVisible();
 
   await page.goto(`/clients/${clientId}`);
   await createSoftwareProject(page, "RtProj", { tickets: false });
@@ -61,5 +64,5 @@ test("space agent runtime settings save and project git + agent_type", async ({
 
   await page.goto(`/projects/${projectId}/settings/people`);
   await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
-  await expect(page.getByText("Agent", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Lane and Agent type are set in Space/i)).toBeVisible();
 });

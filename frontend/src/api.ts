@@ -199,9 +199,27 @@ export const client = {
     api<{ ok: boolean }>(`/api/clients/${id}`, { method: "DELETE" }),
   clientProjects: (id: string) => api<{ projects: Project[] }>(`/api/clients/${id}/projects`),
   clientMembers: (id: string) => api<{ members: Member[] }>(`/api/clients/${id}/members`),
-  addClientMember: (id: string, body: { user_id?: string; email?: string; role: "owner" | "member" }) =>
+  addClientMember: (
+    id: string,
+    body: {
+      user_id?: string;
+      email?: string;
+      role: "owner" | "member";
+      lane?: MemberLane | null;
+      agent_type?: AgentType;
+    },
+  ) =>
     api<{ member: Member }>(`/api/clients/${id}/members`, {
       method: "POST",
+      body: JSON.stringify(body),
+    }),
+  patchClientMember: (
+    id: string,
+    userId: string,
+    body: { role?: "owner" | "member"; lane?: MemberLane | null; agent_type?: AgentType },
+  ) =>
+    api<{ member: Member }>(`/api/clients/${id}/members/${userId}`, {
+      method: "PATCH",
       body: JSON.stringify(body),
     }),
   removeClientMember: (id: string, userId: string) =>
@@ -258,13 +276,7 @@ export const client = {
   projectMembers: (id: string) => api<{ members: Member[] }>(`/api/projects/${id}/members`),
   addProjectMember: (
     id: string,
-    body: {
-      user_id?: string;
-      email?: string;
-      role: "owner" | "member";
-      lane?: MemberLane | null;
-      agent_type?: AgentType;
-    },
+    body: { user_id?: string; email?: string; role: "owner" | "member" },
   ) =>
     api<{ member: Member }>(`/api/projects/${id}/members`, {
       method: "POST",
@@ -273,7 +285,7 @@ export const client = {
   patchProjectMember: (
     id: string,
     userId: string,
-    body: { role?: "owner" | "member"; lane?: MemberLane | null; agent_type?: AgentType },
+    body: { role?: "owner" | "member" },
   ) =>
     api<{ member: Member }>(`/api/projects/${id}/members/${userId}`, {
       method: "PATCH",

@@ -46,19 +46,19 @@ Space/사이트 관리 축소.
 
 ### 3.2 People — `.../people`
 
-**Layout:** 멤버 테이블 (name, email, role), Add people(검색→선택), role 셀렉트 (`owner`\|`member`), Remove. 제목은 고정, 테이블은 `.page-scroll`.  
-**Behavior:** name/email **검색 타입어헤드**로 가입 계정을 골라 `user_id`로 추가(미가입·미매칭은 결과 없음); 마지막 owner 제거 금지; 본인 owner 강등 시 경고.  
-**API(ARCHITECTURE §4 / M6·M9):**
+**Layout:** 멤버 테이블 (name, email, Access, **Lane**, **Agent**), Add people(검색→선택), role/lane/agent_type 셀렉트, Remove. 제목은 고정, 테이블은 `.page-scroll`.  
+**Behavior:** name/email **검색 타입어헤드**로 가입 계정을 골라 `user_id`로 추가; 마지막 owner 제거 금지. **Lane**·**Agent type**은 Space SSOT(모든 프로젝트에 적용).  
+**API(ARCHITECTURE §4):**
 
 | Method | Path |
 | --- | --- |
 | GET | `/api/users/search?q=` | 후보 검색 (`q` ≥ 2) |
-| GET | `/api/clients/:id/members` |
-| POST | `/api/clients/:id/members` `{ user_id?, email?, role }` |
+| GET | `/api/clients/:id/members` | `role`, `lane`, `agent_type` |
+| POST | `/api/clients/:id/members` | `{ user_id?, email?, role, lane?, agent_type? }` |
+| PATCH | `/api/clients/:id/members/:userId` | `{ role?, lane?, agent_type? }` |
 | DELETE | `/api/clients/:id/members/:userId` |
 
-owner만 멤버 추가/제거 가능. 마지막 owner는 제거할 수 없음. 대상은 이미 가입된 `users` 행이어야 한다.  
-Agent persona/`agent_type`은 **Project People**에서 설정한다(Space People은 멤버십만).
+owner만 멤버 추가/변경/제거 가능. 마지막 owner는 제거할 수 없음.
 
 ### 3.3 Email domains — `.../email-domains`
 
@@ -90,19 +90,17 @@ Project settings (Details / People).
 
 ### 4.2 People — `.../people`
 
-Space People와 동일 UX + **Lane** + **Agent type** 컬럼(프로젝트만). 초대는 해당 Space 멤버만(이메일/`user_id`).  
-**Access** = `owner`\|`member`(권한). **Lane** = 배정용 `pm`\|`ta`\|`qa`\|`aa`\|`km`\|`developer`\|`mm`\|비움. **Agent type** = `human`(기본)\|`sessions`(cursor wake).  
-**API(ARCHITECTURE §4 / M6·M9):**
+Space People와 동일 UX이지만 **Access(role)만** (Lane/Agent는 Space settings). 초대는 해당 Space 멤버만.  
+**API(ARCHITECTURE §4):**
 
 | Method | Path | 비고 |
 | --- | --- | --- |
-| GET | `/api/projects/:id/members` | `role`, `lane`, `agent_type` |
-| POST | `/api/projects/:id/members` | `{ user_id?, email?, role, lane?, agent_type? }` (project owner만; 해당 client 멤버여야 함) |
-| PATCH | `/api/projects/:id/members/:userId` | `{ role?, lane?, agent_type? }` (project owner만) |
+| GET | `/api/projects/:id/members` | `role` (+ Space `lane`/`agent_type` 조인 읽기) |
+| POST | `/api/projects/:id/members` | `{ user_id?, email?, role }` (project owner만; 해당 client 멤버여야 함) |
+| PATCH | `/api/projects/:id/members/:userId` | `{ role? }` (project owner만) |
 | DELETE | `/api/projects/:id/members/:userId` | project owner만 (마지막 owner 보호) |
 
-생성 시 creator=owner는 현 계약 유지. 초대 사용자는 해당 Space(Client) 멤버여야 함(ARCHITECTURE §1.4).  
-PM 배정: factory-mcp `list_project_members` → `lane`.
+생성 시 creator=owner는 현 계약 유지. PM 배정: Space `lane`(project members GET 조인 또는 Space People).
 
 ### 4.3 Board — `.../board`
 
@@ -156,7 +154,7 @@ Project settings:
 
 ```
 Details          ← + git_repo_url / repo_id
-People           ← + agent_type (human|sessions)
+People           ← access role only (lane/agent → Space)
 Board
 ───
 Danger zone

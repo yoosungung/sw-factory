@@ -182,6 +182,8 @@ export function ClientSettingsPage({
   const [description, setDescription] = useState("");
   const [inviteUser, setInviteUser] = useState<UserHit | null>(null);
   const [inviteRole, setInviteRole] = useState<"owner" | "member">("member");
+  const [inviteLane, setInviteLane] = useState<MemberLane | "">("");
+  const [inviteAgentType, setInviteAgentType] = useState<AgentType>("human");
   const [confirmName, setConfirmName] = useState("");
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
@@ -314,8 +316,8 @@ export function ClientSettingsPage({
             >
               <h1>Agent runtime</h1>
               <p className="muted">
-                Gateway loads this via runtime-config (CLIENT_NAMES). Project People lane + agent
-                type and project git URL feed agents/repos.
+                Gateway loads this via runtime-config (CLIENT_NAMES). Space People lane + agent type
+                and project git URL feed agents/repos.
               </p>
               <label>
                 poll_interval_ms
@@ -348,13 +350,28 @@ export function ClientSettingsPage({
           {section === "people" && (
             <>
               <h1>People</h1>
+              <p className="muted pad">
+                Lane and Agent type apply across all projects in this space.
+              </p>
               <PeopleTable
                 members={members}
                 isOwner={isOwner}
                 currentUserId={user.id}
                 onRole={(userId, role) =>
                   void client
-                    .addClientMember(id, { user_id: userId, role })
+                    .patchClientMember(id, userId, { role })
+                    .then(() => reload())
+                    .catch((err) => setError(err instanceof Error ? err.message : "error"))
+                }
+                onLane={(userId, lane) =>
+                  void client
+                    .patchClientMember(id, userId, { lane })
+                    .then(() => reload())
+                    .catch((err) => setError(err instanceof Error ? err.message : "error"))
+                }
+                onAgentType={(userId, agentType) =>
+                  void client
+                    .patchClientMember(id, userId, { agent_type: agentType })
                     .then(() => reload())
                     .catch((err) => setError(err instanceof Error ? err.message : "error"))
                 }
@@ -366,14 +383,21 @@ export function ClientSettingsPage({
                 }
                 addSlot={
                   <form
-                    className="list-row"
+                    className="list-row people-with-lane-agent"
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (!inviteUser) return;
                       void client
-                        .addClientMember(id, { user_id: inviteUser.id, role: inviteRole })
+                        .addClientMember(id, {
+                          user_id: inviteUser.id,
+                          role: inviteRole,
+                          lane: inviteLane === "" ? null : inviteLane,
+                          agent_type: inviteAgentType,
+                        })
                         .then(() => {
                           setInviteUser(null);
+                          setInviteLane("");
+                          setInviteAgentType("human");
                           return reload();
                         })
                         .catch((err) => setError(err instanceof Error ? err.message : "error"));
@@ -384,6 +408,7 @@ export function ClientSettingsPage({
                       value={inviteUser}
                       onChange={setInviteUser}
                     />
+                    <span className="muted">—</span>
                     <select
                       value={inviteRole}
                       onChange={(e) => setInviteRole(e.target.value as "owner" | "member")}
@@ -391,10 +416,29 @@ export function ClientSettingsPage({
                       <option value="member">member</option>
                       <option value="owner">owner</option>
                     </select>
+                    <select
+                      aria-label="Invite lane"
+                      value={inviteLane}
+                      onChange={(e) => setInviteLane(e.target.value as MemberLane | "")}
+                    >
+                      <option value="">—</option>
+                      {MEMBER_LANES.map((lane) => (
+                        <option key={lane} value={lane}>
+                          {lane}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Invite agent type"
+                      value={inviteAgentType}
+                      onChange={(e) => setInviteAgentType(e.target.value as AgentType)}
+                    >
+                      <option value="human">human</option>
+                      <option value="sessions">sessions</option>
+                    </select>
                     <button className="btn-primary" type="submit" disabled={!inviteUser}>
                       Add people
                     </button>
-                    <span />
                   </form>
                 }
               />
@@ -528,8 +572,6 @@ export function ProjectSettingsPage({
   const [repoId, setRepoId] = useState("");
   const [inviteUserId, setInviteUserId] = useState("");
   const [inviteRole, setInviteRole] = useState<"owner" | "member">("member");
-  const [inviteLane, setInviteLane] = useState<MemberLane | "">("");
-  const [inviteAgentType, setInviteAgentType] = useState<AgentType>("human");
   const [confirmName, setConfirmName] = useState("");
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
@@ -661,8 +703,8 @@ export function ProjectSettingsPage({
             <>
               <h1>People</h1>
               <p className="muted pad">
-                Access is owner/member permission. Lane is who PM assigns work to. Agent type
-                sessions wakes cursor for that persona.
+                Access is owner/member for this project. Lane and Agent type are set in Space
+                settings → People.
               </p>
               <PeopleTable
                 members={members}
@@ -674,18 +716,6 @@ export function ProjectSettingsPage({
                     .then(() => reload())
                     .catch((err) => setError(err instanceof Error ? err.message : "error"))
                 }
-                onLane={(userId, lane) =>
-                  void client
-                    .patchProjectMember(id, userId, { lane })
-                    .then(() => reload())
-                    .catch((err) => setError(err instanceof Error ? err.message : "error"))
-                }
-                onAgentType={(userId, agentType) =>
-                  void client
-                    .patchProjectMember(id, userId, { agent_type: agentType })
-                    .then(() => reload())
-                    .catch((err) => setError(err instanceof Error ? err.message : "error"))
-                }
                 onRemove={(userId) =>
                   void client
                     .removeProjectMember(id, userId)
@@ -694,7 +724,7 @@ export function ProjectSettingsPage({
                 }
                 addSlot={
                   <form
-                    className="list-row people-with-lane-agent"
+                    className="list-row"
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (!inviteUserId) return;
@@ -702,13 +732,9 @@ export function ProjectSettingsPage({
                         .addProjectMember(id, {
                           user_id: inviteUserId,
                           role: inviteRole,
-                          lane: inviteLane === "" ? null : inviteLane,
-                          agent_type: inviteAgentType,
                         })
                         .then(() => {
                           setInviteUserId("");
-                          setInviteLane("");
-                          setInviteAgentType("human");
                           return reload();
                         })
                         .catch((err) => setError(err instanceof Error ? err.message : "error"));
@@ -726,7 +752,6 @@ export function ProjectSettingsPage({
                         </option>
                       ))}
                     </select>
-                    <span className="muted">—</span>
                     <select
                       aria-label="Invite access"
                       value={inviteRole}
@@ -735,29 +760,10 @@ export function ProjectSettingsPage({
                       <option value="member">member</option>
                       <option value="owner">owner</option>
                     </select>
-                    <select
-                      aria-label="Invite lane"
-                      value={inviteLane}
-                      onChange={(e) => setInviteLane(e.target.value as MemberLane | "")}
-                    >
-                      <option value="">—</option>
-                      {MEMBER_LANES.map((lane) => (
-                        <option key={lane} value={lane}>
-                          {lane}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label="Invite agent type"
-                      value={inviteAgentType}
-                      onChange={(e) => setInviteAgentType(e.target.value as AgentType)}
-                    >
-                      <option value="human">human</option>
-                      <option value="sessions">sessions</option>
-                    </select>
                     <button className="btn-primary" type="submit" disabled={!inviteUserId}>
                       Add people
                     </button>
+                    <span />
                   </form>
                 }
               />

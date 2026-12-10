@@ -59,7 +59,7 @@ export function createFactoryMcp(client: FactoryClient) {
       {
         name: "list_project_members",
         description:
-          "GET /api/projects/:id/members — role (access) + lane (pm|ta|qa|aa|km|developer|mm) for assignment",
+          "GET /api/projects/:id/members — role (access) + Space lane/agent_type (pm|ta|…; sessions|human)",
       },
       { name: "search", description: "GET /api/search?q=" },
     ] as const,

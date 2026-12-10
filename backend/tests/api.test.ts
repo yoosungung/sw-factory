@@ -657,7 +657,7 @@ describe("M6 collaboration", () => {
     }
 
     const laneDenied = await request(
-      `/api/projects/${projectId}/members/${invitee.userId}`,
+      `/api/clients/${clientId}/members/${invitee.userId}`,
       {
         method: "PATCH",
         body: JSON.stringify({ lane: "developer" }),
@@ -667,7 +667,7 @@ describe("M6 collaboration", () => {
     expect(laneDenied.status).toBe(403);
 
     const laneBad = await request(
-      `/api/projects/${projectId}/members/${invitee.userId}`,
+      `/api/clients/${clientId}/members/${invitee.userId}`,
       {
         method: "PATCH",
         body: JSON.stringify({ lane: "hacker" }),
@@ -677,7 +677,7 @@ describe("M6 collaboration", () => {
     expect(laneBad.status).toBe(400);
 
     const laneSet = await request(
-      `/api/projects/${projectId}/members/${invitee.userId}`,
+      `/api/clients/${clientId}/members/${invitee.userId}`,
       {
         method: "PATCH",
         body: JSON.stringify({ lane: "developer" }),
@@ -688,7 +688,7 @@ describe("M6 collaboration", () => {
     expect((laneSet.json.member as Json).lane).toBe("developer");
 
     const laneMm = await request(
-      `/api/projects/${projectId}/members/${invitee.userId}`,
+      `/api/clients/${clientId}/members/${invitee.userId}`,
       {
         method: "PATCH",
         body: JSON.stringify({ lane: "mm" }),
@@ -699,7 +699,7 @@ describe("M6 collaboration", () => {
     expect((laneMm.json.member as Json).lane).toBe("mm");
 
     const laneClear = await request(
-      `/api/projects/${projectId}/members/${invitee.userId}`,
+      `/api/clients/${clientId}/members/${invitee.userId}`,
       {
         method: "PATCH",
         body: JSON.stringify({ lane: null }),
@@ -708,6 +708,20 @@ describe("M6 collaboration", () => {
     );
     expect(laneClear.status).toBe(200);
     expect((laneClear.json.member as Json).lane).toBeNull();
+
+    // Project members GET joins Space lane
+    const spaceLane = await request(
+      `/api/clients/${clientId}/members/${invitee.userId}`,
+      { method: "PATCH", body: JSON.stringify({ lane: "pm", agent_type: "sessions" }) },
+      owner.cookie,
+    );
+    expect(spaceLane.status).toBe(200);
+    const projJoined = await request(`/api/projects/${projectId}/members`, {}, owner.cookie);
+    const inviteeRow = (projJoined.json.members as Json[]).find(
+      (m) => m.user_id === invitee.userId,
+    );
+    expect(inviteeRow?.lane).toBe("pm");
+    expect(inviteeRow?.agent_type).toBe("sessions");
 
     const removeLastOwner = await request(
       `/api/clients/${clientId}/members/${owner.userId}`,
@@ -2835,14 +2849,22 @@ describe("A15 People/settings → runtime-config", () => {
     const spaceName = `RtSpace_${crypto.randomUUID().slice(0, 8)}`;
     const clientId = await createClient(owner.cookie, spaceName);
 
-    await request(
+    const addBot = await request(
       `/api/clients/${clientId}/members`,
       {
         method: "POST",
-        body: JSON.stringify({ user_id: bot.userId, role: "member" }),
+        body: JSON.stringify({
+          user_id: bot.userId,
+          role: "member",
+          lane: "pm",
+          agent_type: "sessions",
+        }),
       },
       owner.cookie,
     );
+    expect(addBot.status).toBe(201);
+    expect((addBot.json.member as Json).agent_type).toBe("sessions");
+    expect((addBot.json.member as Json).lane).toBe("pm");
 
     const proj = await request(
       "/api/projects",
@@ -2858,28 +2880,10 @@ describe("A15 People/settings → runtime-config", () => {
       owner.cookie,
     );
     expect(proj.status).toBe(201);
-    const projectId = (proj.json.project as Json).id as string;
     expect((proj.json.project as Json).git_repo_url).toBe(
       "https://github.com/example/app.git",
     );
     expect((proj.json.project as Json).repo_id).toBe("app");
-
-    const addBot = await request(
-      `/api/projects/${projectId}/members`,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          user_id: bot.userId,
-          role: "member",
-          lane: "pm",
-          agent_type: "sessions",
-        }),
-      },
-      owner.cookie,
-    );
-    expect(addBot.status).toBe(201);
-    expect((addBot.json.member as Json).agent_type).toBe("sessions");
-    expect((addBot.json.member as Json).lane).toBe("pm");
 
     const settings = await request(
       `/api/clients/${clientId}/agent-settings`,

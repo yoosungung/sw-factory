@@ -14,44 +14,15 @@ import {
   requireProjectMember,
 } from "../middleware/auth";
 
-const MEMBER_LANES = new Set(["pm", "ta", "qa", "aa", "km", "developer", "mm"]);
-
-/** Parse optional lane: omit → undefined (no change on PATCH); null/"" → null; valid string → lane. */
-function parseLane(
-  raw: unknown,
-  opts: { required?: boolean } = {},
-): { ok: true; lane: string | null | undefined } | { ok: false } {
-  if (raw === undefined) {
-    if (opts.required) return { ok: false };
-    return { ok: true, lane: undefined };
-  }
-  if (raw === null || raw === "") return { ok: true, lane: null };
-  if (typeof raw === "string" && MEMBER_LANES.has(raw)) return { ok: true, lane: raw };
-  return { ok: false };
-}
-
-const AGENT_TYPES = new Set(["human", "sessions"]);
-
-function parseAgentType(
-  raw: unknown,
-  opts: { required?: boolean } = {},
-): { ok: true; agent_type: "human" | "sessions" | undefined } | { ok: false } {
-  if (raw === undefined) {
-    if (opts.required) return { ok: false };
-    return { ok: true, agent_type: undefined };
-  }
-  if (typeof raw === "string" && AGENT_TYPES.has(raw)) {
-    return { ok: true, agent_type: raw as "human" | "sessions" };
-  }
-  return { ok: false };
-}
-
 async function fetchProjectMember(db: D1Database, projectId: string, userId: string) {
   return db
     .prepare(
-      `SELECT pm.user_id, pm.role, pm.lane, pm.agent_type, u.email, u.name
+      `SELECT pm.user_id, pm.role, cm.lane, cm.agent_type, u.email, u.name
        FROM project_members pm
        JOIN users u ON u.id = pm.user_id
+       JOIN projects p ON p.id = pm.project_id
+       LEFT JOIN client_members cm
+         ON cm.client_id = p.client_id AND cm.user_id = pm.user_id
        WHERE pm.project_id = ? AND pm.user_id = ?`,
     )
     .bind(projectId, userId)
@@ -309,9 +280,12 @@ projectRoutes.get("/projects/:id/members", async (c) => {
   if (!role) return c.json({ error: "forbidden" }, 403);
 
   const { results } = await c.env.DB.prepare(
-    `SELECT pm.user_id, pm.role, pm.lane, pm.agent_type, u.email, u.name
+    `SELECT pm.user_id, pm.role, cm.lane, cm.agent_type, u.email, u.name
      FROM project_members pm
      JOIN users u ON u.id = pm.user_id
+     JOIN projects p ON p.id = pm.project_id
+     LEFT JOIN client_members cm
+       ON cm.client_id = p.client_id AND cm.user_id = pm.user_id
      WHERE pm.project_id = ?
      ORDER BY pm.role ASC, u.name ASC`,
   )
@@ -332,17 +306,9 @@ projectRoutes.post("/projects/:id/members", async (c) => {
     user_id?: string;
     email?: string;
     role?: string;
-    lane?: string | null;
-    agent_type?: string;
   }>();
   const memberRole = body.role === "owner" || body.role === "member" ? body.role : null;
   if (!memberRole) return c.json({ error: "invalid_input" }, 400);
-  const laneParsed = parseLane(body.lane);
-  if (!laneParsed.ok) return c.json({ error: "invalid_lane" }, 400);
-  const lane = laneParsed.lane === undefined ? null : laneParsed.lane;
-  const agentParsed = parseAgentType(body.agent_type);
-  if (!agentParsed.ok) return c.json({ error: "invalid_agent_type" }, 400);
-  const agent_type = agentParsed.agent_type ?? "human";
 
   const resolved = await resolveUserId(c.env.DB, body);
   if ("error" in resolved) {
@@ -359,11 +325,10 @@ projectRoutes.post("/projects/:id/members", async (c) => {
   if (!clientRole) return c.json({ error: "not_client_member" }, 400);
 
   await c.env.DB.prepare(
-    `INSERT INTO project_members (project_id, user_id, role, lane, agent_type) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(project_id, user_id) DO UPDATE SET
-       role = excluded.role, lane = excluded.lane, agent_type = excluded.agent_type`,
+    `INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, ?)
+     ON CONFLICT(project_id, user_id) DO UPDATE SET role = excluded.role`,
   )
-    .bind(id, userId, memberRole, lane, agent_type)
+    .bind(id, userId, memberRole)
     .run();
 
   const member = await fetchProjectMember(c.env.DB, id, userId);
@@ -381,11 +346,7 @@ projectRoutes.patch("/projects/:id/members/:userId", async (c) => {
   const targetRole = await requireProjectMember(c.env.DB, id, targetUserId);
   if (!targetRole) return c.json({ error: "not_found" }, 404);
 
-  const body = await c.req.json<{
-    role?: string;
-    lane?: string | null;
-    agent_type?: string;
-  }>();
+  const body = await c.req.json<{ role?: string }>();
   const nextRole =
     body.role === undefined
       ? undefined
@@ -395,15 +356,7 @@ projectRoutes.patch("/projects/:id/members/:userId", async (c) => {
   if (body.role !== undefined && nextRole === null) {
     return c.json({ error: "invalid_input" }, 400);
   }
-  const laneParsed = parseLane(body.lane);
-  if (!laneParsed.ok) return c.json({ error: "invalid_lane" }, 400);
-  const agentParsed = parseAgentType(body.agent_type);
-  if (!agentParsed.ok) return c.json({ error: "invalid_agent_type" }, 400);
-  if (
-    nextRole === undefined &&
-    laneParsed.lane === undefined &&
-    agentParsed.agent_type === undefined
-  ) {
+  if (nextRole === undefined) {
     return c.json({ error: "invalid_input" }, 400);
   }
 
@@ -416,27 +369,11 @@ projectRoutes.patch("/projects/:id/members/:userId", async (c) => {
     if ((owners?.n ?? 0) <= 1) return c.json({ error: "last_owner" }, 400);
   }
 
-  if (nextRole !== undefined) {
-    await c.env.DB.prepare(
-      `UPDATE project_members SET role = ? WHERE project_id = ? AND user_id = ?`,
-    )
-      .bind(nextRole, id, targetUserId)
-      .run();
-  }
-  if (laneParsed.lane !== undefined) {
-    await c.env.DB.prepare(
-      `UPDATE project_members SET lane = ? WHERE project_id = ? AND user_id = ?`,
-    )
-      .bind(laneParsed.lane, id, targetUserId)
-      .run();
-  }
-  if (agentParsed.agent_type !== undefined) {
-    await c.env.DB.prepare(
-      `UPDATE project_members SET agent_type = ? WHERE project_id = ? AND user_id = ?`,
-    )
-      .bind(agentParsed.agent_type, id, targetUserId)
-      .run();
-  }
+  await c.env.DB.prepare(
+    `UPDATE project_members SET role = ? WHERE project_id = ? AND user_id = ?`,
+  )
+    .bind(nextRole, id, targetUserId)
+    .run();
 
   const member = await fetchProjectMember(c.env.DB, id, targetUserId);
   return c.json({ member });

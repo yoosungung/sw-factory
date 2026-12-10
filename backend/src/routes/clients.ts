@@ -2,8 +2,21 @@ import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { newId, nowIso } from "../lib/crypto";
 import { normalizeDomainList } from "../lib/email-domains";
+import { parseAgentType, parseLane } from "../lib/members";
 import { resolveUserId } from "../lib/users";
 import { getClientMembership, requireAuth } from "../middleware/auth";
+
+async function fetchClientMember(db: D1Database, clientId: string, userId: string) {
+  return db
+    .prepare(
+      `SELECT cm.user_id, cm.role, cm.lane, cm.agent_type, u.email, u.name
+       FROM client_members cm
+       JOIN users u ON u.id = cm.user_id
+       WHERE cm.client_id = ? AND cm.user_id = ?`,
+    )
+    .bind(clientId, userId)
+    .first();
+}
 
 export const clientRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
@@ -187,7 +200,7 @@ clientRoutes.get("/clients/:id/members", async (c) => {
   if (!role) return c.json({ error: "forbidden" }, 403);
 
   const { results } = await c.env.DB.prepare(
-    `SELECT cm.user_id, cm.role, u.email, u.name
+    `SELECT cm.user_id, cm.role, cm.lane, cm.agent_type, u.email, u.name
      FROM client_members cm
      JOIN users u ON u.id = cm.user_id
      WHERE cm.client_id = ?
@@ -206,9 +219,21 @@ clientRoutes.post("/clients/:id/members", async (c) => {
   if (!role) return c.json({ error: "forbidden" }, 403);
   if (role !== "owner") return c.json({ error: "forbidden" }, 403);
 
-  const body = await c.req.json<{ user_id?: string; email?: string; role?: string }>();
+  const body = await c.req.json<{
+    user_id?: string;
+    email?: string;
+    role?: string;
+    lane?: string | null;
+    agent_type?: string;
+  }>();
   const memberRole = body.role === "owner" || body.role === "member" ? body.role : null;
   if (!memberRole) return c.json({ error: "invalid_input" }, 400);
+  const laneParsed = parseLane(body.lane);
+  if (!laneParsed.ok) return c.json({ error: "invalid_lane" }, 400);
+  const lane = laneParsed.lane === undefined ? null : laneParsed.lane;
+  const agentParsed = parseAgentType(body.agent_type);
+  if (!agentParsed.ok) return c.json({ error: "invalid_agent_type" }, 400);
+  const agent_type = agentParsed.agent_type ?? "human";
 
   const resolved = await resolveUserId(c.env.DB, body);
   if ("error" in resolved) {
@@ -217,22 +242,87 @@ clientRoutes.post("/clients/:id/members", async (c) => {
   const userId = resolved.userId;
 
   await c.env.DB.prepare(
-    `INSERT INTO client_members (client_id, user_id, role) VALUES (?, ?, ?)
-     ON CONFLICT(client_id, user_id) DO UPDATE SET role = excluded.role`,
+    `INSERT INTO client_members (client_id, user_id, role, lane, agent_type) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(client_id, user_id) DO UPDATE SET
+       role = excluded.role, lane = excluded.lane, agent_type = excluded.agent_type`,
   )
-    .bind(id, userId, memberRole)
+    .bind(id, userId, memberRole, lane, agent_type)
     .run();
 
-  const member = await c.env.DB.prepare(
-    `SELECT cm.user_id, cm.role, u.email, u.name
-     FROM client_members cm
-     JOIN users u ON u.id = cm.user_id
-     WHERE cm.client_id = ? AND cm.user_id = ?`,
-  )
-    .bind(id, userId)
-    .first();
-
+  const member = await fetchClientMember(c.env.DB, id, userId);
   return c.json({ member }, 201);
+});
+
+clientRoutes.patch("/clients/:id/members/:userId", async (c) => {
+  const user = c.get("user");
+  const id = c.req.param("id");
+  const targetUserId = c.req.param("userId");
+  const role = await getClientMembership(c.env.DB, id, user.id);
+  if (!role) return c.json({ error: "forbidden" }, 403);
+  if (role !== "owner") return c.json({ error: "forbidden" }, 403);
+
+  const targetRole = await getClientMembership(c.env.DB, id, targetUserId);
+  if (!targetRole) return c.json({ error: "not_found" }, 404);
+
+  const body = await c.req.json<{
+    role?: string;
+    lane?: string | null;
+    agent_type?: string;
+  }>();
+  const nextRole =
+    body.role === undefined
+      ? undefined
+      : body.role === "owner" || body.role === "member"
+        ? body.role
+        : null;
+  if (body.role !== undefined && nextRole === null) {
+    return c.json({ error: "invalid_input" }, 400);
+  }
+  const laneParsed = parseLane(body.lane);
+  if (!laneParsed.ok) return c.json({ error: "invalid_lane" }, 400);
+  const agentParsed = parseAgentType(body.agent_type);
+  if (!agentParsed.ok) return c.json({ error: "invalid_agent_type" }, 400);
+  if (
+    nextRole === undefined &&
+    laneParsed.lane === undefined &&
+    agentParsed.agent_type === undefined
+  ) {
+    return c.json({ error: "invalid_input" }, 400);
+  }
+
+  if (nextRole === "member" && targetRole === "owner") {
+    const owners = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM client_members WHERE client_id = ? AND role = 'owner'`,
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    if ((owners?.n ?? 0) <= 1) return c.json({ error: "last_owner" }, 400);
+  }
+
+  if (nextRole !== undefined) {
+    await c.env.DB.prepare(
+      `UPDATE client_members SET role = ? WHERE client_id = ? AND user_id = ?`,
+    )
+      .bind(nextRole, id, targetUserId)
+      .run();
+  }
+  if (laneParsed.lane !== undefined) {
+    await c.env.DB.prepare(
+      `UPDATE client_members SET lane = ? WHERE client_id = ? AND user_id = ?`,
+    )
+      .bind(laneParsed.lane, id, targetUserId)
+      .run();
+  }
+  if (agentParsed.agent_type !== undefined) {
+    await c.env.DB.prepare(
+      `UPDATE client_members SET agent_type = ? WHERE client_id = ? AND user_id = ?`,
+    )
+      .bind(agentParsed.agent_type, id, targetUserId)
+      .run();
+  }
+
+  const member = await fetchClientMember(c.env.DB, id, targetUserId);
+  return c.json({ member });
 });
 
 clientRoutes.delete("/clients/:id/members/:userId", async (c) => {

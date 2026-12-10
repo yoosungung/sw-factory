@@ -177,7 +177,6 @@ export async function composeRuntimeConfig(
     }>();
 
   const repos: ComposedAgentsFile["repos"] = [];
-  const repoIdsByProject = new Map<string, string>();
   for (const p of projects ?? []) {
     const url = p.git_repo_url?.trim();
     if (!url) continue;
@@ -189,16 +188,14 @@ export async function composeRuntimeConfig(
       client_id: p.client_id,
       project_id: p.id,
     });
-    repoIdsByProject.set(p.id, id);
   }
 
   const { results: members } = await db
     .prepare(
-      `SELECT pm.user_id, pm.lane, pm.agent_type, pm.project_id, u.email, u.name
-       FROM project_members pm
-       JOIN projects p ON p.id = pm.project_id
-       JOIN users u ON u.id = pm.user_id
-       WHERE p.client_id IN (${placeholders})
+      `SELECT cm.user_id, cm.lane, cm.agent_type, u.email, u.name
+       FROM client_members cm
+       JOIN users u ON u.id = cm.user_id
+       WHERE cm.client_id IN (${placeholders})
        ORDER BY u.name ASC`,
     )
     .bind(...clientIds)
@@ -206,10 +203,12 @@ export async function composeRuntimeConfig(
       user_id: string;
       lane: string | null;
       agent_type: string;
-      project_id: string;
       email: string;
       name: string;
     }>();
+
+  // Attach all Space repos to sessions personas (Space-scoped agents).
+  const allRepoIds = repos.map((r) => r.id);
 
   type Agg = {
     name: string;
@@ -223,23 +222,14 @@ export async function composeRuntimeConfig(
   for (const m of members ?? []) {
     const type = m.agent_type === "sessions" ? "sessions" : "human";
     const persona = m.lane?.trim() || m.name;
-    let agg = byUser.get(m.user_id);
-    if (!agg) {
-      agg = {
-        name: m.name,
-        user_id: m.user_id,
-        email: m.email,
-        persona,
-        type,
-        repo_ids: new Set(),
-      };
-      byUser.set(m.user_id, agg);
-    } else {
-      if (type === "sessions") agg.type = "sessions";
-      if (m.lane?.trim()) agg.persona = m.lane.trim();
-    }
-    const repoId = repoIdsByProject.get(m.project_id);
-    if (repoId && type === "sessions") agg.repo_ids.add(repoId);
+    byUser.set(m.user_id, {
+      name: m.name,
+      user_id: m.user_id,
+      email: m.email,
+      persona,
+      type,
+      repo_ids: new Set(type === "sessions" ? allRepoIds : []),
+    });
   }
 
   const agents: ComposedAgentsFile["agents"] = [...byUser.values()].map((a) => {
