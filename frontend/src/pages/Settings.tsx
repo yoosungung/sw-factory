@@ -519,7 +519,7 @@ export function ClientSettingsPage({
           )}
 
           {section === "danger" && isOwner && (
-            <div className="danger-block">
+            <div className="settings-form danger-block">
               <h1>Danger zone</h1>
               <p>Delete this space and all its projects. Type the space name to confirm.</p>
               <input
@@ -946,7 +946,7 @@ export function ProjectSettingsPage({
           )}
 
           {section === "danger" && isOwner && (
-            <div className="danger-block">
+            <div className="settings-form danger-block">
               <h1>Danger zone</h1>
               <p>Delete this project and all issues. Type the project name to confirm.</p>
               <input
