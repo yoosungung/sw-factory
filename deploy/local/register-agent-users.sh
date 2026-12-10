@@ -8,7 +8,7 @@
 #   ./register-agent-users.sh
 #
 # Env:
-#   FACTORY_BASE_URL  (default https://factory.askwho.net)
+#   FACTORY_BASE_URL  (default https://factory.didim.app)
 #   AGENTS_FILE       (default ../agents.yaml)
 #   PERSONA_PASSWORD  shared password for new bot accounts
 #   SKIP_HUMAN=1      skip type:human (e.g. eric already exists)
@@ -20,7 +20,7 @@ cd "$DIR"
 # shellcheck disable=SC1091
 [[ -f .env ]] && set -a && source .env && set +a
 
-FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.askwho.net}"
+FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.didim.app}"
 FACTORY_BASE_URL="${FACTORY_BASE_URL%/}"
 AGENTS_FILE="${AGENTS_FILE:-$DIR/../agents.yaml}"
 PASSWORD="${PERSONA_PASSWORD:-}"

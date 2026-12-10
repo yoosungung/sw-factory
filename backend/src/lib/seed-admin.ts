@@ -15,7 +15,11 @@ export async function ensureSeedAdmin(env: Env): Promise<void> {
     .bind(email)
     .first<{ id: string }>();
   if (existing) {
-    await env.DB.prepare(`UPDATE users SET is_admin = 1 WHERE id = ?`).bind(existing.id).run();
+    await env.DB.prepare(
+      `UPDATE users SET is_admin = 1, email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?`,
+    )
+      .bind(nowIso(), existing.id)
+      .run();
     return;
   }
 
@@ -25,10 +29,10 @@ export async function ensureSeedAdmin(env: Env): Promise<void> {
   const name = env.ADMIN_NAME?.trim() || "Admin";
   try {
     await env.DB.prepare(
-      `INSERT INTO users (id, email, password_hash, name, is_admin, created_at)
-       VALUES (?, ?, ?, ?, 1, ?)`,
+      `INSERT INTO users (id, email, password_hash, name, is_admin, email_verified_at, created_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?)`,
     )
-      .bind(id, email, password_hash, name, created_at)
+      .bind(id, email, password_hash, name, created_at, created_at)
       .run();
   } catch {
     await env.DB.prepare(`UPDATE users SET is_admin = 1 WHERE email = ?`).bind(email).run();

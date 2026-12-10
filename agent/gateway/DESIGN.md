@@ -50,7 +50,7 @@ agent/gateway/
 | `manual-prompt` | (outbox) | `event_type=manual_prompt` → target resolve → `deliverTicketless`(티켓리스) 또는 Active 스코프 `deliverOne`; 동일 payload 분단위 claim dedupe |
 | `hitl-mail` | (ops) | human HITL 감지 → Cloudflare Worker(`/api/agent/hitl-mail`) 또는 Gmail API send; ack 비차단 |
 
-환경(선택): `HITL_MAIL_TO`, `HITL_MAIL_FROM`(기본 `hitl@askwho.net`), `HITL_GMAIL_CLIENT_ID`, `HITL_GMAIL_CLIENT_SECRET`, `HITL_GMAIL_REFRESH_TOKEN`, `HITL_MAIL_TTL_MS`(기본 1800000).
+환경(선택): `HITL_MAIL_TO`, `HITL_MAIL_FROM`(기본 `hitl@didim.app`), `HITL_GMAIL_CLIENT_ID`, `HITL_GMAIL_CLIENT_SECRET`, `HITL_GMAIL_REFRESH_TOKEN`, `HITL_MAIL_TTL_MS`(기본 1800000).
 
 ## Commands
 

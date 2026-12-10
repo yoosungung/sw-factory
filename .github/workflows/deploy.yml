@@ -54,4 +54,4 @@ jobs:
       - name: Smoke
         run: |
           curl -fsS --retry 8 --retry-all-errors --retry-delay 3 \
-            https://factory.askwho.net/api/health
+            https://factory.didim.app/api/health

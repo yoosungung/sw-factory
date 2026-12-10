@@ -16,7 +16,7 @@ Docker: [../deploy/local/run-docker.sh](../deploy/local/run-docker.sh) · `stop-
 ```bash
 cd deploy/local
 cp ../env.example .env
-# 기본 FACTORY_BASE_URL=https://factory.askwho.net
+# 기본 FACTORY_BASE_URL=https://factory.didim.app
 # 로컬 factory면: FACTORY_BASE_URL=http://localhost:5173
 ./obtain-cookie.sh          # GATEWAY_SESSION_COOKIE (원격 필수)
 ./register-agent-users.sh   # 선택
@@ -36,7 +36,7 @@ npm run local:stop                   # 둘 다 동일 중지
 
 | 변수 | 기본 | 설명 |
 |------|------|------|
-| (`.env`) `FACTORY_BASE_URL` | `https://factory.askwho.net` | factory API |
+| (`.env`) `FACTORY_BASE_URL` | `https://factory.didim.app` | factory API |
 | (`.env`) `GATEWAY_SESSION_COOKIE` | — | 원격 필수 (`obtain-cookie.sh`); localhost면 자동 기입 |
 | `AGENTS_FILE` | `deploy/agents.yaml` | agents.yaml |
 | `DATA_DIR` / `DATA_HOST` | `deploy/local/.local-data` | agent data |

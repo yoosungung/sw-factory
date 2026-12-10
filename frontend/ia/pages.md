@@ -5,11 +5,11 @@
 
 ---
 
-## F1. Auth — `/login`, `/register`
+## F1. Auth — `/login`, `/register`, `/verify`
 
-**Layout:** 중앙 폼 (email, password, register 시 name).  
-**Behavior:** 성공 → `/` (또는 `?next=`). 실패 인라인.  
-**API:** `POST /api/auth/login|register`, `GET /api/auth/me`.  
+**Layout:** 중앙 폼 (email, password, register 시 name). `/verify?token=` 은 자동 확인.  
+**Behavior:** login 성공 → `/`(또는 `?next=`). register 성공 → 메일 확인 안내(세션 없음). verify 성공 → `/`. `domain_not_allowed` / `email_unverified` 인라인.  
+**API:** `POST /api/auth/login|register|verify|resend-verification`, `GET /api/auth/me`.  
 **Connections:** → Your work.
 
 ---

@@ -40,19 +40,64 @@ function cookieFrom(headers: Headers): string {
   return m?.[0] ?? "";
 }
 
+async function ensureExampleDomainAllowed() {
+  const existing = await env.DB.prepare(
+    `SELECT 1 AS ok FROM client_email_domains WHERE domain = 'example.com' LIMIT 1`,
+  ).first();
+  if (existing) return;
+
+  const ownerId = crypto.randomUUID();
+  const clientId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users (id, email, password_hash, name, is_admin, email_verified_at, created_at)
+       VALUES (?, ?, 'x', 'DomainBootstrap', 1, ?, ?)`,
+    ).bind(ownerId, `domain_boot_${ownerId}@example.com`, now, now),
+    env.DB.prepare(
+      `INSERT INTO clients (id, name, description, created_by, created_at) VALUES (?, 'Domain Boot', '', ?, ?)`,
+    ).bind(clientId, ownerId, now),
+    env.DB.prepare(
+      `INSERT INTO client_members (client_id, user_id, role) VALUES (?, ?, 'owner')`,
+    ).bind(clientId, ownerId),
+    env.DB.prepare(
+      `INSERT INTO client_email_domains (client_id, domain) VALUES (?, 'example.com')`,
+    ).bind(clientId),
+  ]);
+}
+
+async function verifyLatestToken(userId: string) {
+  const row = await env.DB.prepare(
+    `SELECT token FROM email_verification_tokens WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`,
+  )
+    .bind(userId)
+    .first<{ token: string }>();
+  expect(row?.token).toBeTruthy();
+  const res = await request("/api/auth/verify", {
+    method: "POST",
+    body: JSON.stringify({ token: row!.token }),
+  });
+  expect(res.status).toBe(200);
+  return cookieFrom(res.headers);
+}
+
 async function register(name: string, opts: { admin?: boolean } = {}) {
+  await ensureExampleDomainAllowed();
   const email = `${name.toLowerCase()}_${crypto.randomUUID()}@example.com`;
   const res = await request("/api/auth/register", {
     method: "POST",
     body: JSON.stringify({ email, password: "password123", name }),
   });
   expect(res.status).toBe(201);
+  expect(res.json.pending_verification).toBe(true);
+  expect(cookieFrom(res.headers)).toBe("");
   const user = res.json.user as Json;
   expect(user.is_admin).toBe(false);
   if (opts.admin) {
     await env.DB.prepare(`UPDATE users SET is_admin = 1 WHERE id = ?`).bind(user.id).run();
   }
-  return { cookie: cookieFrom(res.headers), email, userId: user.id as string };
+  const cookie = await verifyLatestToken(user.id as string);
+  return { cookie, email, userId: user.id as string };
 }
 
 async function createClient(cookie: string, name = "Acme") {
@@ -74,6 +119,99 @@ describe("health", () => {
 });
 
 describe("auth", () => {
+  it("rejects register when email domain is not allowed on any Space", async () => {
+    const res = await request("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        email: `stranger_${crypto.randomUUID()}@not-allowed.test`,
+        password: "password123",
+        name: "Stranger",
+      }),
+    });
+    expect(res.status).toBe(403);
+    expect(res.json.error).toBe("domain_not_allowed");
+  });
+
+  it("registers pending, blocks login until verify, then joins matching Spaces", async () => {
+    await ensureExampleDomainAllowed();
+    const owner = await register("DomainOwner", { admin: true });
+    const clientA = await createClient(owner.cookie, "Acme A");
+    const clientB = await createClient(owner.cookie, "Acme B");
+    await request(
+      `/api/clients/${clientA}/email-domains`,
+      { method: "PUT", body: JSON.stringify({ domains: ["didim.com"] }) },
+      owner.cookie,
+    );
+    await request(
+      `/api/clients/${clientB}/email-domains`,
+      { method: "PUT", body: JSON.stringify({ domains: ["didim.com", "example.com"] }) },
+      owner.cookie,
+    );
+
+    const email = `join_${crypto.randomUUID()}@didim.com`;
+    const pending = await request("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ email, password: "password123", name: "Joiner" }),
+    });
+    expect(pending.status).toBe(201);
+    expect(pending.json.pending_verification).toBe(true);
+    expect(cookieFrom(pending.headers)).toBe("");
+
+    const loginBlocked = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password: "password123" }),
+    });
+    expect(loginBlocked.status).toBe(403);
+    expect(loginBlocked.json.error).toBe("email_unverified");
+
+    const userId = (pending.json.user as Json).id as string;
+    const cookie = await verifyLatestToken(userId);
+
+    const membersA = await request(`/api/clients/${clientA}/members`, {}, owner.cookie);
+    const membersB = await request(`/api/clients/${clientB}/members`, {}, owner.cookie);
+    const idsA = ((membersA.json.members as Json[]) ?? []).map((m) => m.user_id);
+    const idsB = ((membersB.json.members as Json[]) ?? []).map((m) => m.user_id);
+    expect(idsA).toContain(userId);
+    expect(idsB).toContain(userId);
+
+    const me = await request("/api/auth/me", {}, cookie);
+    expect(me.status).toBe(200);
+    expect((me.json.user as Json).email).toBe(email);
+  });
+
+  it("owner can replace email domains; members can list", async () => {
+    const owner = await register("DomOwner", { admin: true });
+    const member = await register("DomMember");
+    const clientId = await createClient(owner.cookie, "Domain Space");
+    await request(
+      `/api/clients/${clientId}/members`,
+      {
+        method: "POST",
+        body: JSON.stringify({ user_id: member.userId, role: "member" }),
+      },
+      owner.cookie,
+    );
+
+    const forbidden = await request(
+      `/api/clients/${clientId}/email-domains`,
+      { method: "PUT", body: JSON.stringify({ domains: ["didim.com"] }) },
+      member.cookie,
+    );
+    expect(forbidden.status).toBe(403);
+
+    const put = await request(
+      `/api/clients/${clientId}/email-domains`,
+      { method: "PUT", body: JSON.stringify({ domains: ["Didim.COM", "askwho.net", "didim.com"] }) },
+      owner.cookie,
+    );
+    expect(put.status).toBe(200);
+    expect(put.json.domains).toEqual(["didim.com", "askwho.net"]);
+
+    const listed = await request(`/api/clients/${clientId}/email-domains`, {}, member.cookie);
+    expect(listed.status).toBe(200);
+    expect(listed.json.domains).toEqual(["askwho.net", "didim.com"]);
+  });
+
   it("registers, me, logout", async () => {
     const { cookie, email } = await register("Ada");
 

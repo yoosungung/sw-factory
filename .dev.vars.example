@@ -1,4 +1,8 @@
 SESSION_SECRET=dev-session-secret-change-me
 ADMIN_EMAIL=admin@localhost
 ADMIN_PASSWORD=adminadmin
+PUBLIC_APP_URL=http://127.0.0.1:8787
+# Local/e2e only — never enable in production
+EXPOSE_VERIFY_TOKEN=1
+# HITL_MAIL_FROM=hitl@didim.app
 # GATEWAY_SESSION_COOKIE=lt_session=...   # agent:gateway 로컬 디버그용

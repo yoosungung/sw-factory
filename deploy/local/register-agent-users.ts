@@ -18,13 +18,36 @@ type AgentsDoc = {
   [key: string]: unknown;
 };
 
-const base = (process.env.FACTORY_BASE_URL ?? "https://factory.askwho.net").replace(
+const base = (process.env.FACTORY_BASE_URL ?? "https://factory.didim.app").replace(
   /\/$/,
   "",
 );
 const agentsFile = process.env.AGENTS_FILE!;
 const password = process.env.PERSONA_PASSWORD!;
 const skipHuman = process.env.SKIP_HUMAN === "1";
+
+async function verifyIfNeeded(
+  email: string,
+  body: { user: { id: string }; pending_verification?: boolean; verification_token?: string },
+): Promise<string> {
+  if (!body.pending_verification) return body.user.id;
+  const token = body.verification_token;
+  if (!token) {
+    throw new Error(
+      `${email}: register pending verification but no verification_token ` +
+        `(set EXPOSE_VERIFY_TOKEN=1 for local, or verify via emailed link)`,
+    );
+  }
+  const verified = await fetch(`${base}/api/auth/verify`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  if (verified.status !== 200) {
+    throw new Error(`${email}: verify HTTP ${verified.status}: ${await verified.text()}`);
+  }
+  return body.user.id;
+}
 
 async function registerOrResolve(
   email: string,
@@ -36,8 +59,20 @@ async function registerOrResolve(
     body: JSON.stringify({ email, password, name }),
   });
   if (reg.status === 201) {
-    const body = (await reg.json()) as { user: { id: string } };
-    return { id: body.user.id, created: true };
+    const body = (await reg.json()) as {
+      user: { id: string };
+      pending_verification?: boolean;
+      verification_token?: string;
+    };
+    const id = await verifyIfNeeded(email, body);
+    return { id, created: true };
+  }
+  if (reg.status === 403) {
+    const text = await reg.text();
+    throw new Error(
+      `${email}: register forbidden (${text}). Add the email domain on a Space ` +
+        `(PUT /api/clients/:id/email-domains) before registering agents.`,
+    );
   }
   if (reg.status === 409) {
     const login = await fetch(`${base}/api/auth/login`, {
@@ -51,7 +86,7 @@ async function registerOrResolve(
     }
     throw new Error(
       `${email}: already registered but login failed HTTP ${login.status} ` +
-        `(wrong PERSONA_PASSWORD?). Resolve id via: ` +
+        `(wrong PERSONA_PASSWORD or email_unverified?). Resolve id via: ` +
         `npx wrangler d1 execute sw-factory --remote --command ` +
         `"SELECT id, email FROM users WHERE email='${email}'"`,
     );

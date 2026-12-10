@@ -59,7 +59,13 @@ Space/사이트 관리 축소.
 
 owner만 멤버 추가/제거 가능. 마지막 owner는 제거할 수 없음. 대상은 이미 가입된 `users` 행이어야 한다.
 
-### 3.3 Danger zone — `.../danger`
+### 3.3 Email domains — `.../email-domains`
+
+**Layout:** 허용 도메인 목록(host만, 예 `didim.com`) + 추가/제거, 저장. owner만 편집. 본문 max-width **720px**.  
+**Behavior:** 등록된 도메인으로 공개 가입·메일 인증 후 이 Space에 `member` 자동 합류.  
+**API:** `GET/PUT /api/clients/:id/email-domains`.
+
+### 3.4 Danger zone — `.../danger`
 
 **Layout:** 삭제 확인(이름 재입력).  
 **API:** `DELETE /api/clients/:id` (CASCADE projects). owner only.
@@ -130,6 +136,7 @@ Space settings:
 ```
 Details
 People
+Email domains
 ───
 Danger zone
 ```

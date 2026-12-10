@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "sw-factory",
-      "database_id": "f991c8bf-87d4-42fe-8ef0-c7788bb25a6a",
+      "database_id": "b99bfabe-e829-4880-9072-029f6fed80e6",
       "migrations_dir": "backend/migrations"
     }
   ],
@@ -29,9 +29,13 @@
       "name": "HITL_EMAIL"
     }
   ],
+  "vars": {
+    "PUBLIC_APP_URL": "https://factory.didim.app",
+    "HITL_MAIL_FROM": "hitl@didim.app"
+  },
   "routes": [
     {
-      "pattern": "factory.askwho.net",
+      "pattern": "factory.didim.app",
       "custom_domain": true
     }
   ],

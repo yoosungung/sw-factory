@@ -10,7 +10,7 @@ cd "$DIR"
 
 IMAGE="${IMAGE:-sw-factory-agent:local}"
 NAME="${CONTAINER_NAME:-sw-factory-agent}"
-FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.askwho.net}"
+FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.didim.app}"
 AGENTS_FILE="${AGENTS_FILE:-$DEPLOY/agents.yaml}"
 DATA_HOST="${DATA_HOST:-$DIR/.local-data}"
 BUILD_SH="$DEPLOY/docker/build.sh"

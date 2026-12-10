@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { newId, nowIso } from "../lib/crypto";
+import { normalizeDomainList } from "../lib/email-domains";
 import { resolveUserId } from "../lib/users";
 import { getClientMembership, requireAuth } from "../middleware/auth";
 
@@ -207,4 +208,43 @@ clientRoutes.delete("/clients/:id/members/:userId", async (c) => {
     .run();
 
   return c.json({ ok: true });
+});
+
+clientRoutes.get("/clients/:id/email-domains", async (c) => {
+  const user = c.get("user");
+  const id = c.req.param("id");
+  const role = await getClientMembership(c.env.DB, id, user.id);
+  if (!role) return c.json({ error: "forbidden" }, 403);
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT domain FROM client_email_domains WHERE client_id = ? ORDER BY domain ASC`,
+  )
+    .bind(id)
+    .all<{ domain: string }>();
+
+  return c.json({ domains: (results ?? []).map((r) => r.domain) });
+});
+
+clientRoutes.put("/clients/:id/email-domains", async (c) => {
+  const user = c.get("user");
+  const id = c.req.param("id");
+  const role = await getClientMembership(c.env.DB, id, user.id);
+  if (!role) return c.json({ error: "forbidden" }, 403);
+  if (role !== "owner") return c.json({ error: "forbidden" }, 403);
+
+  const body = await c.req.json<{ domains?: unknown }>();
+  const normalized = normalizeDomainList(body.domains);
+  if ("error" in normalized) return c.json({ error: "invalid_input" }, 400);
+
+  const stmts = [
+    c.env.DB.prepare(`DELETE FROM client_email_domains WHERE client_id = ?`).bind(id),
+    ...normalized.map((domain) =>
+      c.env.DB.prepare(
+        `INSERT INTO client_email_domains (client_id, domain) VALUES (?, ?)`,
+      ).bind(id, domain),
+    ),
+  ];
+  await c.env.DB.batch(stmts);
+
+  return c.json({ domains: normalized });
 });

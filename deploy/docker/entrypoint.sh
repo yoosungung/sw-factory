@@ -4,7 +4,7 @@ set -euo pipefail
 
 DATA_DIR="${DATA_DIR:-/data}"
 AGENTS_YAML="${AGENTS_YAML:-/config/agents.yaml}"
-FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.askwho.net}"
+FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.didim.app}"
 PERSONA_SEED_DIR="${PERSONA_SEED_DIR:-/opt/persona-seed}"
 CURSOR_ARGS=(--config "$AGENTS_YAML" --data-dir "$DATA_DIR")
 GATEWAY_DATA_DIR="${GATEWAY_DATA_DIR:-$DATA_DIR/gateway}"

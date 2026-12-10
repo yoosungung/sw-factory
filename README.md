@@ -36,7 +36,7 @@ npm run dev
 앱 + agent (native, Docker 없음) — 기본 **원격** factory. [scripts/README.md](scripts/README.md):
 
 ```bash
-cd deploy/local && cp ../env.example .env   # FACTORY_BASE_URL=https://factory.askwho.net
+cd deploy/local && cp ../env.example .env   # FACTORY_BASE_URL=https://factory.didim.app
 ./obtain-cookie.sh                          # GATEWAY_SESSION_COOKIE
 npm run local:run:remote-ticket             # agent만 · 원격 티켓 (Vite/migrate 없음)
 npm run local:stop

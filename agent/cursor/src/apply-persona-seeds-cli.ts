@@ -30,7 +30,7 @@ async function main() {
   const factoryBaseUrl =
     arg("--factory-url") ??
     process.env.FACTORY_BASE_URL ??
-    "https://factory.askwho.net";
+    "https://factory.didim.app";
   const mcpRefreshed = await refreshFactoryMcpConfigs({
     dataDir,
     factoryBaseUrl,

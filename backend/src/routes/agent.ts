@@ -1,8 +1,8 @@
-import { EmailMessage } from "cloudflare:email";
 import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
 import { appendAgentEvent } from "../lib/agent-events";
-import { newId, nowIso } from "../lib/crypto";
+import { nowIso } from "../lib/crypto";
+import { mailFrom, sendPlainEmail } from "../lib/mail";
 import { requireAuth, requireProjectMember } from "../middleware/auth";
 
 type AgentEventRow = {
@@ -271,10 +271,9 @@ agentRoutes.post("/hitl-mail", async (c) => {
       ? body.subject.replace(/[\r\n]+/g, " ").trim()
       : "";
   const text = typeof body?.text === "string" ? body.text : "";
-  const fromRaw =
-    typeof body?.from === "string" && body.from.trim()
-      ? body.from.trim()
-      : c.env.HITL_MAIL_FROM?.trim() || "hitl@askwho.net";
+  const fromOverride =
+    typeof body?.from === "string" && body.from.trim() ? body.from.trim() : undefined;
+  const fromRaw = mailFrom(c.env, fromOverride);
 
   if (
     !SIMPLE_EMAIL_RE.test(to) ||
@@ -285,28 +284,18 @@ agentRoutes.post("/hitl-mail", async (c) => {
     return c.json({ error: "invalid_body" }, 400);
   }
 
-  if (!c.env.HITL_EMAIL || typeof c.env.HITL_EMAIL.send !== "function") {
-    return c.json({ error: "email_binding_unavailable" }, 503);
-  }
-
-  const domain = fromRaw.split("@")[1] || "askwho.net";
-  const msgId = `<${newId()}@${domain}>`;
-  const raw = [
-    `From: ${fromRaw}`,
-    `To: ${to}`,
-    `Subject: ${subject}`,
-    `Message-ID: ${msgId}`,
-    `Date: ${new Date().toUTCString()}`,
-    "MIME-Version: 1.0",
-    'Content-Type: text/plain; charset="UTF-8"',
-    "",
+  const sent = await sendPlainEmail(c.env, {
+    to,
+    subject,
     text,
-  ].join("\r\n");
-
-  const result = await c.env.HITL_EMAIL.send(new EmailMessage(fromRaw, to, raw));
+    from: fromOverride,
+  });
+  if ("error" in sent) {
+    return c.json({ error: sent.error }, 503);
+  }
   return c.json({
     ok: true,
-    message_id: result?.messageId ?? msgId,
+    message_id: sent.messageId,
   });
 });
 

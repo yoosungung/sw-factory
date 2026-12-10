@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { client, type Client, type Project, type User } from "./api";
 import { AppChrome } from "./components/chrome/AppChrome";
-import { AuthForm } from "./pages/Auth";
+import { AuthForm, VerifyPage } from "./pages/Auth";
 import { ProjectsHome, SpacesPage, ClientPage } from "./pages/Home";
 import { ProjectWorkspace } from "./pages/ProjectWorkspace";
 import { BrowseIssuePage, TeamsPage } from "./pages/Misc";
@@ -37,6 +37,10 @@ export function App() {
         <Route
           path="/register"
           element={<AuthForm mode="register" onDone={(u) => { setUser(u); navigate("/"); }} />}
+        />
+        <Route
+          path="/verify"
+          element={<VerifyPage onDone={(u) => { setUser(u); navigate("/"); }} />}
         />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
@@ -89,6 +93,7 @@ export function App() {
     <Routes>
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/register" element={<Navigate to="/" replace />} />
+      <Route path="/verify" element={<Navigate to="/" replace />} />
       <Route
         path="/"
         element={<YourWorkPage user={user} onLogout={onLogout} chrome={pageChrome} />}

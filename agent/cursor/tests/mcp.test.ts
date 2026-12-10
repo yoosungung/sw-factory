@@ -364,7 +364,7 @@ describe("A4 factory-mcp", () => {
 
     const refreshed = await refreshFactoryMcpConfigs({
       dataDir,
-      factoryBaseUrl: "https://factory.askwho.net",
+      factoryBaseUrl: "https://factory.didim.app",
       appRoot: "/app",
     });
     expect(refreshed).toEqual(["pm"]);
@@ -381,7 +381,7 @@ describe("A4 factory-mcp", () => {
       "/app/agent/cursor/mcp/stdio.ts",
     ]);
     expect(mcpJson.mcpServers.factory.env.FACTORY_BASE_URL).toBe(
-      "https://factory.askwho.net",
+      "https://factory.didim.app",
     );
   });
 

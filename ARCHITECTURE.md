@@ -20,14 +20,14 @@ sw-factory(Auth, Clients, Projects, Tickets/Milestones, Comments, Files)를 Clou
 12. **gateway vs cursor:** gateway는 이벤트→prompt **배달만**(라우팅·self-echo·debounce·retry). **[agent/cursor](agent/cursor/)** 는 localhost runner + **factory-mcp**로 티켓을 읽고 작업한다. gateway는 MCP/티켓 mutate를 하지 않는다.
 13. **Space partition당 gateway+cursor 1세트:** `agents.yaml` `settings.client_ids`로 Space(client)를 **배타** 배정한다(겹침·커버리지는 운영 계약; Worker lease 없음). 생략/빈 배열은 전 Space(legacy single-GW). 인스턴스마다 별 PVC·별 `GATEWAY_SESSION_COOKIE`·별 checkpoint(`acked_id`). 한 인스턴스 안에서는 cursor parent(SDK 미로드) + **공유 SDK worker pool**; `ticket_id` 뮤텍스. persona는 `max_active_per_persona`까지 서로 다른 티켓을 동시에 처리한다(기본 1). prompt는 **202** 비차단. gateway `acked_id`는 accept 또는 409 `busy`/`skipped_mutex`를 retry에 보관한 뒤 전진한다. 5xx·네트워크 실패는 ack를 멈춘다.
 14. **PVC:** 인스턴스당 볼륨 **1개**(`/data`). 작업 상태는 **경로 격리** — `gateway/` vs `workspaces/{persona}/`(MEMORY·chats·git·세션 쿠키 비공유). persona별 PVC N개는 후순위.
-15. **플랫폼 admin:** `users.is_admin`. 가입(`POST /api/auth/register`)은 열려 있으나 가입만으로는 Space가 없다. admin이 Space People에 초대한 뒤에야 리소스에 접근한다. Ticket/Comment CRUD는 계정별 체크박스가 아니라 Space/Project `owner`|`member`(및 작성자 삭제 가드)로만 결정한다. 시드 admin은 `ADMIN_EMAIL`+`ADMIN_PASSWORD`(없으면 만들지 않음). 마지막 admin은 강등할 수 없다.
+15. **플랫폼 admin · 가입:** `users.is_admin`. 시드 admin은 `ADMIN_EMAIL`+`ADMIN_PASSWORD`(없으면 만들지 않음). 마지막 admin은 강등할 수 없다. **공개 가입**(`POST /api/auth/register`)은 이메일 도메인이 어떤 Space의 `client_email_domains`에 등록된 경우에만 허용되고, 메일 인증(`email_verified_at`) 전에는 세션·로그인을 주지 않는다. 인증 성공 시 도메인이 일치하는 Space에 `member`로 자동 합류한다. People 초대(`email`/`user_id`)는 기존과 같다. Ticket/Comment CRUD는 Space/Project `owner`|`member`(및 작성자 삭제 가드)로만 결정한다.
 16. **Ticket body format:** `tickets.description`과 `comments.body`는 **Markdown(GFM) 정본**이다. Agent·사람은 MD로 쓰고, SPA는 sanitize 후 렌더한다. `format` 컬럼은 두지 않는다. raw HTML은 계약상 보장하지 않으며, 표시 경로에서만 allowlist sanitize한다.
 
 ## 2. 컴포넌트
 
 | 컴포넌트 | 경로 | 역할 | Bindings / 비고 |
 | --- | --- | --- | --- |
-| API Worker | `backend/` | Hono REST, 세션, 도메인 로직, `agent_event_log` append | `DB`(D1), `FILES`(R2), `HITL_EMAIL`(`send_email`), `SESSION_SECRET`, `ADMIN_EMAIL`/`ADMIN_PASSWORD`(시드) |
+| API Worker | `backend/` | Hono REST, 세션, 도메인 로직, `agent_event_log` append | `DB`(D1), `FILES`(R2), `HITL_EMAIL`(`send_email`), `HITL_MAIL_FROM`(기본 `hitl@didim.app`), `PUBLIC_APP_URL`(검증 링크), `SESSION_SECRET`, `ADMIN_EMAIL`/`ADMIN_PASSWORD`(시드) |
 | SPA | `frontend/` | React UI | Workers Assets (`ASSETS`) |
 | Deploy | `deploy/` | Wrangler·마이그레이션·시크릿 런북 | — |
 | Agent gateway | `agent/gateway/` | event log pull · 라우팅 · cursor에 prompt | 내부망; `/data/gateway` |
@@ -45,10 +45,17 @@ email TEXT NOT NULL UNIQUE COLLATE NOCASE,
 password_hash TEXT NOT NULL,
 name TEXT NOT NULL,
 is_admin INTEGER NOT NULL DEFAULT 0,  -- 0|1 플랫폼 admin
+email_verified_at TEXT,              -- NULL = 미인증(로그인·세션 불가); 시드·기존 행은 created_at backfill
 created_at TEXT NOT NULL
 
 -- sessions
 id TEXT PRIMARY KEY,          -- opaque cookie value
+user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+expires_at TEXT NOT NULL,
+created_at TEXT NOT NULL
+
+-- email_verification_tokens
+token TEXT PRIMARY KEY,
 user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 expires_at TEXT NOT NULL,
 created_at TEXT NOT NULL
@@ -59,6 +66,11 @@ name TEXT NOT NULL,
 description TEXT NOT NULL DEFAULT '',
 created_by TEXT NOT NULL REFERENCES users(id),
 created_at TEXT NOT NULL
+
+-- client_email_domains (Space별 가입 허용 도메인; host만, 소문자)
+client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+domain TEXT NOT NULL COLLATE NOCASE,
+PRIMARY KEY (client_id, domain)
 
 -- client_members
 client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
@@ -168,7 +180,7 @@ PRIMARY KEY (successor_id, blocker_id),
 CHECK (successor_id != blocker_id)
 ```
 
-인덱스: `sessions(user_id)`, `client_members(user_id)`, `project_members(user_id)`, `projects(client_id)`, `project_statuses(project_id, sort_order)`, `tickets(project_id, status, sort_order)`, `tickets(project_id, type)`, `tickets(assignee_id)`, `tickets(due_at)`, `comments(entity_type, entity_id)`, `files(entity_type, entity_id)`, `pending_uploads(ticket_id)`, `pending_uploads(expires_at)`, `ticket_activities(ticket_id, at)`, `agent_event_log(at)`, `agent_event_log(id)`(tail), `agent_event_log(client_id, at, id)`(space-sharded tail), `ticket_dependencies(blocker_id)`, `ticket_dependencies(successor_id)`.
+인덱스: `sessions(user_id)`, `client_members(user_id)`, `project_members(user_id)`, `projects(client_id)`, `client_email_domains(domain)`, `email_verification_tokens(user_id)`, `project_statuses(project_id, sort_order)`, `tickets(project_id, status, sort_order)`, `tickets(project_id, type)`, `tickets(assignee_id)`, `tickets(due_at)`, `comments(entity_type, entity_id)`, `files(entity_type, entity_id)`, `pending_uploads(ticket_id)`, `pending_uploads(expires_at)`, `ticket_activities(ticket_id, at)`, `agent_event_log(at)`, `agent_event_log(id)`(tail), `agent_event_log(client_id, at, id)`(space-sharded tail), `ticket_dependencies(blocker_id)`, `ticket_dependencies(successor_id)`.
 
 **FS vs parent:** `milestone_id`는 parent/child만. FS 선행은 `ticket_dependencies`만. `blocker_id === successor.milestone_id`(또는 역)이면 API가 `400 parent_not_fs`. 사이클이면 `400 dependency_cycle`.
 
@@ -198,8 +210,10 @@ CHECK (successor_id != blocker_id)
 
 | Method | Path | Body / 결과 |
 | --- | --- | --- |
-| POST | `/api/auth/register` | `{ email, password, name }` → `{ user }` + Set-Cookie. `is_admin`은 항상 false |
-| POST | `/api/auth/login` | `{ email, password }` → `{ user }` + Set-Cookie |
+| POST | `/api/auth/register` | `{ email, password, name }` → 도메인이 `client_email_domains`에 없으면 `403 domain_not_allowed`. 성공 시 unverified user + 인증 메일(`HITL_EMAIL`); **쿠키 없음** → `{ user, pending_verification: true }`. `is_admin` 항상 false. 바인딩 없으면 `503 email_binding_unavailable`. 로컬/e2e만 `EXPOSE_VERIFY_TOKEN=1`이면 `verification_token` 포함 |
+| POST | `/api/auth/verify` | `{ token }` → `email_verified_at` 설정, 매칭 Space에 `member` 합류, Set-Cookie + `{ user }` |
+| POST | `/api/auth/resend-verification` | `{ email }` → unverified만 토큰 교체·재발송; `{ ok: true }` (존재 여부 노출 최소화) |
+| POST | `/api/auth/login` | `{ email, password }` → `{ user }` + Set-Cookie. 미인증 → `403 email_unverified` |
 | POST | `/api/auth/logout` | 세션 삭제 + Clear-Cookie |
 | GET | `/api/auth/me` | `{ user }` (`id`, `email`, `name`, `created_at`, `is_admin`) |
 | POST | `/api/auth/password` | `{ current_password, new_password }` → `{ ok: true }` (세션 필요; `new_password` ≥ 8자) |
@@ -221,6 +235,8 @@ CHECK (successor_id != blocker_id)
 | GET | `/api/clients/:id/members` | 소속 멤버 목록 (`owner`, `member`) |
 | POST | `/api/clients/:id/members` | `{ user_id?, email?, role }` — owner만. `user_id` 또는 `email`(가입된 계정) 중 하나 |
 | DELETE | `/api/clients/:id/members/:userId` | owner만 멤버 제거 (단, 마지막 owner 제거 불가) |
+| GET | `/api/clients/:id/email-domains` | 멤버; `{ domains: string[] }` |
+| PUT | `/api/clients/:id/email-domains` | `{ domains: string[] }` — **owner만**, 전체 치환(소문자 host·중복 제거; `@`·공백 거부 → 400) |
 
 ### Projects
 
@@ -280,7 +296,7 @@ CHECK (successor_id != blocker_id)
 | GET | `/api/agent/events` | query `after_id`, `limit`(기본 100, 최대 500), optional `client_ids`(콤마 또는 반복). **세션 인증 필수**(gateway 전용 시스템 유저로 로그인). `client_ids`가 있으면 **서버측** `WHERE client_id IN (…) AND keyset` — 클라이언트 필터 금지. 없으면 전 outbox(legacy). 응답 `{ events }` — 각 항목에 `client_id`, `payload`(JSON 객체). Worker→agent push 없음. |
 | GET | `/api/agent/flow-gates` | 세션 필수. query optional `client_ids`. `{ in_progress, flow_active }` — 티켓 status EXISTS (`in_progress`; dual-loop 활성 컬럼). `client_ids`가 있으면 해당 Space `projects`로 스코프; 없으면 공장 전역(legacy). gateway 스케줄 게이트 전용. |
 | POST | `/api/agent/prompts` | body `{ project_id, target, prompt, ticket_id? }`. **세션 쿠키** 필수. 호출자와 `target` 해석 유저 **모두** 해당 `project_members`. `target`은 `users.name` 우선(대소문자 무시 exact) 또는 `users.id` UUID. `ticket_id`가 있으면 그 티켓은 `project_id` 소속이어야 한다. 성공 시 `agent_event_log`에 `event_type=manual_prompt`·`client_id`=`projects.client_id` 동기 append 후 `{ id, at }` (event 행). Worker→agent push 없음. |
-| POST | `/api/agent/hitl-mail` | body `{ to, subject, text, from? }`. **세션 쿠키** 필수(gateway). Worker `HITL_EMAIL`(`send_email` 바인딩, `cloudflare:email` `EmailMessage`)로 ops HITL 메일 발송. `from` 기본값은 `HITL_MAIL_FROM` 또는 `hitl@askwho.net`. 바인딩 미설정 시 `503 email_binding_unavailable`. |
+| POST | `/api/agent/hitl-mail` | body `{ to, subject, text, from? }`. **세션 쿠키** 필수(gateway). Worker `HITL_EMAIL`(`send_email` 바인딩, `cloudflare:email` `EmailMessage`)로 ops HITL 메일 발송. `from` 기본값은 `HITL_MAIL_FROM` 또는 `hitl@didim.app`. 바인딩 미설정 시 `503 email_binding_unavailable`. |
 
 티켓 create/update(필드 변경 시)/delete·코멘트 create 성공 시 Worker가 `agent_event_log`에 동기 append한다. 행마다 `client_id`를 `projects.client_id`에서 스냅샷한다(Space-sharded tail). `ticket_updated` payload에는 `changed_fields`와 함께 현재 `status` 스냅샷을 넣는다(gateway HITL 메일 등). FS 자동 해제 시 후속 티켓에 `ticket_updated`를 append하며 payload에 `dependency_cleared: true`, `unblocked_from: [blocker_id,…]`, 필요 시 `changed_fields`·`status`를 넣는다(전용 event_type 없음 — gateway 기존 assignee wake로 충분). tail은 `(at, id)` 키셋(`after_id`로 앵커); `client_ids` 필터 시 `(client_id, at, id)` 인덱스 경로. 라우팅·prompt는 gateway; 상세는 [agent/gateway/](agent/gateway/).
 

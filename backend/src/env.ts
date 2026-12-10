@@ -4,6 +4,9 @@ export type Env = {
   ASSETS: Fetcher;
   HITL_EMAIL?: SendEmail;
   HITL_MAIL_FROM?: string;
+  PUBLIC_APP_URL?: string;
+  /** When "1", register/resend JSON includes verification_token (local/e2e only). */
+  EXPOSE_VERIFY_TOKEN?: string;
   SESSION_SECRET: string;
   ADMIN_EMAIL?: string;
   ADMIN_PASSWORD?: string;

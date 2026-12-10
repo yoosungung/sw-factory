@@ -420,7 +420,7 @@ describe("maybeSendHitlMail", () => {
       event,
       agents: [PM, ADMIN],
       dataDir,
-      factoryBaseUrl: "https://factory.askwho.net/",
+      factoryBaseUrl: "https://factory.didim.app/",
       sessionCookie: "lt_session=test-session",
       mail: {
         to: "eric@example.com",

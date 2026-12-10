@@ -20,6 +20,8 @@ export default defineWorkersConfig(async () => {
             miniflare: {
               bindings: {
                 SESSION_SECRET: "test-session-secret-do-not-use-in-prod",
+                EXPOSE_VERIFY_TOKEN: "1",
+                PUBLIC_APP_URL: "http://127.0.0.1:8787",
                 TEST_MIGRATIONS: migrations,
               },
             },

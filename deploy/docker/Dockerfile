@@ -59,7 +59,7 @@ RUN chmod +x /entrypoint.sh /app/bin/sw-factory-gateway
 USER node
 ENV DATA_DIR=/data \
     AGENTS_YAML=/config/agents.yaml \
-    FACTORY_BASE_URL=https://factory.askwho.net \
+    FACTORY_BASE_URL=https://factory.didim.app \
     PERSONA_SEED_DIR=/opt/persona-seed \
     AGENT_APP_ROOT=/app \
     GATEWAY_NATIVE_BIN=/app/bin/sw-factory-gateway \

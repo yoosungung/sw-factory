@@ -24,6 +24,7 @@
 | **M8** | **동시성 & 이력 무결성**: 칸반/티켓 낙관적 락 (`version` 필드 및 409 충돌 처리), 티켓 변경 이력(`ticket_activities`) 추적 | 동시성 충돌 검증 및 이력 로그 조회 테스트 green | done |
 | **M9** | **플랫폼 admin**: `users.is_admin`, 시드 admin, Space 생성 admin-only, `GET/PATCH /api/admin/users`, 멤버 초대 `email` | 비admin `POST /api/clients` 403 · admin 시드/목록 테스트 green | done |
 | **M10** | **프로젝트 status 보드**: `project_statuses` + 기본 v1 단계(Backlog→…→Done + Blocked/Waiting), `GET/PUT …/statuses`, 티켓·칸반이 프로젝트 컬럼을 따름 | statuses CRUD·마이그레이션·칸반 테스트 green | done |
+| **M11** | **Client 도메인 가입 + 메일 인증**: `client_email_domains`, register 도메인 가드, verify/resend, 인증 후 Space `member` 자동 합류; From 기본 `hitl@didim.app` | 도메인 거부·verify·합류·domains PUT 테스트 green | done |
 
 ## Frontend 마일스톤
 
@@ -40,6 +41,7 @@
 | **FE6** | **규모·동시성 UX**: List/Board 커서 페이징·Done 기간 필터, Presigned 업로드, `version` 409 처리, Issue History 탭 | M7/M8 API에 맞춘 UI 검증 | M7, M8 | done |
 | **FE7** | **플랫폼 Admin**: `/admin` 계정 목록·is_admin, Create space 가드, People 이메일 초대 | admin만 Space 생성·Users 관리; 비admin Create space 숨김 | M9 | done |
 | **FE8** | **동적 Board 컬럼**: 프로젝트 statuses로 Board/Backlog/Issue/Create 셀렉트; Settings Board에서 추가·이름·순서·삭제 | 커스텀 컬럼 보드 반영 E2E green | M10 | done |
+| **FE9** | **도메인 가입 UX**: Space settings Email domains, Auth pending/verify, `domain_not_allowed`/`email_unverified` | 가입→메일 확인→verify 로그인 E2E | M11 | done |
 
 권장 순서: **FE0 → FE1 → FE2 → FE4 → FE3 → FE5**, FE6은 M7/M8과 병행.
 

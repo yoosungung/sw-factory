@@ -143,8 +143,10 @@ erDiagram
 
 | REST | 비고 |
 | --- | --- |
-| `POST /api/auth/login` | 세션 발급 |
-| `POST /api/auth/register` | |
+| `POST /api/auth/login` | 세션 발급; 미인증 `403 email_unverified` |
+| `POST /api/auth/register` | 도메인∈`client_email_domains`; 메일 인증 pending(쿠키 없음) |
+| `POST /api/auth/verify` | `{ token }` → 인증·Space member 합류·세션 |
+| `POST /api/auth/resend-verification` | `{ email }` |
 | `POST /api/auth/logout` | |
 | `GET /api/auth/me`, `PATCH /api/users/me` | name/email. `user.is_admin` |
 | `POST /api/auth/password` | `{ current_password, new_password }` |
@@ -161,6 +163,7 @@ erDiagram
 | `GET /api/clients/:id/projects` | |
 | `GET/POST /api/clients/:id/members` | POST `{ user_id?, email?, role }` — owner만 |
 | `DELETE /api/clients/:id/members/:userId` | owner만 (마지막 owner 보호) |
+| `GET/PUT /api/clients/:id/email-domains` | PUT owner만; 가입 허용 도메인 전체 치환 |
 
 ### 4.3 Projects
 

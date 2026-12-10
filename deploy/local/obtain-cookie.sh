@@ -7,7 +7,7 @@ cd "$DIR"
 # shellcheck disable=SC1091
 [[ -f .env ]] && set -a && source .env && set +a
 
-FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.askwho.net}"
+FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.didim.app}"
 FACTORY_BASE_URL="${FACTORY_BASE_URL%/}"
 EMAIL="${FACTORY_LOGIN_EMAIL:-}"
 PASSWORD="${FACTORY_LOGIN_PASSWORD:-}"

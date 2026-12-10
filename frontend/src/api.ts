@@ -137,7 +137,17 @@ export type TicketPatch = Partial<
 export const client = {
   me: () => api<{ user: User }>("/api/auth/me"),
   register: (body: { email: string; password: string; name: string }) =>
-    api<{ user: User }>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
+    api<{ user: User; pending_verification?: boolean; verification_token?: string }>(
+      "/api/auth/register",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  verifyEmail: (body: { token: string }) =>
+    api<{ user: User }>("/api/auth/verify", { method: "POST", body: JSON.stringify(body) }),
+  resendVerification: (body: { email: string }) =>
+    api<{ ok: boolean }>("/api/auth/resend-verification", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   login: (body: { email: string; password: string }) =>
     api<{ user: User }>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
   logout: () => api<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
@@ -171,6 +181,13 @@ export const client = {
     }),
   removeClientMember: (id: string, userId: string) =>
     api<{ ok: boolean }>(`/api/clients/${id}/members/${userId}`, { method: "DELETE" }),
+  clientEmailDomains: (id: string) =>
+    api<{ domains: string[] }>(`/api/clients/${id}/email-domains`),
+  putClientEmailDomains: (id: string, domains: string[]) =>
+    api<{ domains: string[] }>(`/api/clients/${id}/email-domains`, {
+      method: "PUT",
+      body: JSON.stringify({ domains }),
+    }),
 
   projects: (clientId?: string) =>
     api<{ projects: Project[] }>(

@@ -29,6 +29,42 @@ export async function submitForm(form: Locator) {
   await form.evaluate((el) => (el as HTMLFormElement).requestSubmit());
 }
 
+export const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@localhost";
+export const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "adminadmin";
+
+/** Ensure @example.com can register (Space email-domains). Uses admin session then logs out. */
+export async function ensureExampleDomainAllowed(page: Page) {
+  const login = await page.request.post("/api/auth/login", {
+    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+  });
+  expect(login.ok()).toBeTruthy();
+
+  const clientsRes = await page.request.get("/api/clients");
+  expect(clientsRes.ok()).toBeTruthy();
+  const clients = ((await clientsRes.json()) as { clients: Array<{ id: string; role: string }> })
+    .clients;
+  let clientId = clients.find((c) => c.role === "owner")?.id;
+  if (!clientId) {
+    const created = await page.request.post("/api/clients", {
+      data: { name: `E2E Domain ${Date.now()}` },
+    });
+    expect(created.ok()).toBeTruthy();
+    clientId = ((await created.json()) as { client: { id: string } }).client.id;
+  }
+
+  const domainsRes = await page.request.get(`/api/clients/${clientId}/email-domains`);
+  expect(domainsRes.ok()).toBeTruthy();
+  const domains = ((await domainsRes.json()) as { domains: string[] }).domains;
+  if (!domains.includes("example.com")) {
+    const put = await page.request.put(`/api/clients/${clientId}/email-domains`, {
+      data: { domains: [...domains, "example.com"] },
+    });
+    expect(put.ok()).toBeTruthy();
+  }
+
+  await page.request.post("/api/auth/logout");
+}
+
 export async function register(
   page: Page,
   opts: { name?: string; email?: string; password?: string } = {},
@@ -37,12 +73,26 @@ export async function register(
   const email = opts.email ?? uniqueEmail();
   const password = opts.password ?? "password123";
 
-  await page.goto("/register");
-  await expect(page.locator("h1")).toContainText(/Sign up/i);
-  await fillField(page.getByLabel("Full name"), name);
-  await fillField(page.getByLabel("Email"), email);
-  await fillField(page.getByLabel("Password"), password);
-  await submitForm(page.locator("form.auth-card"));
+  await ensureExampleDomainAllowed(page);
+
+  const reg = await page.request.post("/api/auth/register", {
+    data: { email, password, name },
+  });
+  expect(reg.ok()).toBeTruthy();
+  const body = (await reg.json()) as {
+    pending_verification?: boolean;
+    verification_token?: string;
+    user: { id: string };
+  };
+  expect(body.pending_verification).toBe(true);
+  expect(body.verification_token, "set EXPOSE_VERIFY_TOKEN=1 in .dev.vars for e2e").toBeTruthy();
+
+  const verified = await page.request.post("/api/auth/verify", {
+    data: { token: body.verification_token },
+  });
+  expect(verified.ok()).toBeTruthy();
+
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: "Your work" })).toBeVisible();
   return { name, email, password };
 }
@@ -55,9 +105,6 @@ export async function login(page: Page, email: string, password: string) {
   await submitForm(page.locator("form.auth-card"));
   await expect(page.getByRole("heading", { name: "Your work" })).toBeVisible();
 }
-
-export const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@localhost";
-export const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "adminadmin";
 
 export async function loginAsAdmin(page: Page) {
   await page.request.get("/api/health");

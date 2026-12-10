@@ -14,7 +14,7 @@ LOG_DIR="${LOG_DIR:-$TOOLS/local-logs}"
 
 DATA_DIR="${DATA_DIR:-${DATA_HOST:-$LOCAL_DIR/.local-data}}"
 CONFIG="${AGENTS_FILE:-$DEPLOY/agents.yaml}"
-FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.askwho.net}"
+FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.didim.app}"
 cookie="${GATEWAY_SESSION_COOKIE:-${FACTORY_SESSION_COOKIE:-}}"
 
 export PATH="${SWF_LAUNCHD_PATH:-/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:/usr/bin:/bin}:$PATH"

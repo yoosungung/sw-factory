@@ -11,7 +11,7 @@ cd "$DIR"
 DEPLOY="$(cd "$DIR/.." && pwd)"
 AGENTS_FILE="${AGENTS_FILE:-$DEPLOY/agents.yaml}"
 DATA_HOST="${DATA_HOST:-$DIR/.local-data}"
-FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.askwho.net}"
+FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.didim.app}"
 
 if [[ ! -f "$AGENTS_FILE" ]]; then
   if [[ -f "$DEPLOY/agents.yaml.example" ]]; then

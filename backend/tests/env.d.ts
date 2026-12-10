@@ -8,6 +8,8 @@ declare module "cloudflare:test" {
     ASSETS: Fetcher;
     HITL_EMAIL?: SendEmail;
     HITL_MAIL_FROM?: string;
+    PUBLIC_APP_URL?: string;
+    EXPOSE_VERIFY_TOKEN?: string;
     SESSION_SECRET: string;
     ADMIN_EMAIL?: string;
     ADMIN_PASSWORD?: string;

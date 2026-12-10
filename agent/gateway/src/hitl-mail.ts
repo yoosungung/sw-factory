@@ -34,7 +34,7 @@ export type HitlSendMail = (msg: HitlMailMessage) => Promise<void>;
 
 export type HitlMailConfig = {
   to: string;
-  /** Optional sender address for Cloudflare send_email (default: Worker HITL_MAIL_FROM or hitl@askwho.net). */
+  /** Optional sender address for Cloudflare send_email (default: Worker HITL_MAIL_FROM or hitl@didim.app). */
   from?: string;
   /** Default 30 minutes. */
   ttlMs?: number;

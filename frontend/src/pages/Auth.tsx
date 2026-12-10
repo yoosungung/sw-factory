@@ -1,7 +1,25 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { client, type User } from "../api";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ApiError, client, type User } from "../api";
 import { APP_NAME, BrandMark } from "../lib/brand";
+
+function authErrorMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.message === "domain_not_allowed") {
+      return "This email domain is not allowed. Ask a Space owner to add your domain.";
+    }
+    if (err.message === "email_unverified") {
+      return "Verify your email before logging in. Check your inbox for the link.";
+    }
+    if (err.message === "email_taken") return "That email is already registered.";
+    if (err.message === "invalid_credentials") return "Invalid email or password.";
+    if (err.message === "invalid_token") return "This verification link is invalid or expired.";
+    if (err.message === "email_binding_unavailable") {
+      return "Email sending is unavailable. Try again later.";
+    }
+  }
+  return err instanceof Error ? err.message : "error";
+}
 
 export function AuthForm({
   mode,
@@ -15,22 +33,69 @@ export function AuthForm({
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [resent, setResent] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setResent(false);
     try {
-      const res =
-        mode === "login"
-          ? await client.login({ email, password })
-          : await client.register({ email, password, name });
+      if (mode === "login") {
+        const res = await client.login({ email, password });
+        onDone(res.user);
+        return;
+      }
+      const res = await client.register({ email, password, name });
+      if (res.pending_verification) {
+        setPendingEmail(email.trim().toLowerCase());
+        return;
+      }
       onDone(res.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "error");
+      setError(authErrorMessage(err));
     } finally {
       setBusy(false);
     }
+  }
+
+  if (mode === "register" && pendingEmail) {
+    return (
+      <div className="auth-page">
+        <div className="auth-card">
+          <div className="auth-logo">
+            <BrandMark size={40} />
+          </div>
+          <h1>Check your email</h1>
+          <p>
+            We sent a verification link to <strong>{pendingEmail}</strong>. Open it to finish
+            signing up.
+          </p>
+          {error && <p className="error">{error}</p>}
+          {resent && <p className="ok">Verification email resent.</p>}
+          <button
+            className="btn-primary wide"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              setError("");
+              void client
+                .resendVerification({ email: pendingEmail })
+                .then(() => setResent(true))
+                .catch((err) => setError(authErrorMessage(err)))
+                .finally(() => setBusy(false));
+            }}
+          >
+            Resend email
+          </button>
+          <p className="auth-footer">
+            <Link to="/login">Back to log in</Link>
+          </p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -76,6 +141,58 @@ export function AuthForm({
           )}
         </p>
       </form>
+    </div>
+  );
+}
+
+export function VerifyPage({ onDone }: { onDone: (u: User) => void }) {
+  const [params] = useSearchParams();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(true);
+
+  useEffect(() => {
+    const token = params.get("token")?.trim() ?? "";
+    if (!token) {
+      setError("Missing verification token.");
+      setBusy(false);
+      return;
+    }
+    let cancelled = false;
+    void client
+      .verifyEmail({ token })
+      .then((res) => {
+        if (!cancelled) onDone(res.user);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(authErrorMessage(err));
+          setBusy(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Intentionally once per token in the URL
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
+  return (
+    <div className="auth-page">
+      <div className="auth-card">
+        <div className="auth-logo">
+          <BrandMark size={40} />
+        </div>
+        <h1>Email verification</h1>
+        {busy && !error && <p>Verifying…</p>}
+        {error && (
+          <>
+            <p className="error">{error}</p>
+            <p className="auth-footer">
+              <Link to="/login">Back to log in</Link>
+            </p>
+          </>
+        )}
+      </div>
     </div>
   );
 }

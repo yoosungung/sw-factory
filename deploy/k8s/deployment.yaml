@@ -23,7 +23,7 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: FACTORY_BASE_URL
-              value: https://factory.askwho.net
+              value: https://factory.didim.app
             - name: DATA_DIR
               value: /data
             - name: AGENTS_YAML

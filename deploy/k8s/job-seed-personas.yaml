@@ -37,7 +37,7 @@ spec:
             - /opt/persona-seed
           env:
             - name: FACTORY_BASE_URL
-              value: https://factory.askwho.net
+              value: https://factory.didim.app
             - name: PERSONA_PASSWORD
               valueFrom:
                 secretKeyRef:

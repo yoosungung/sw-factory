@@ -147,13 +147,20 @@ export function ClientSettingsPage({
   const [confirmName, setConfirmName] = useState("");
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
+  const [emailDomains, setEmailDomains] = useState<string[]>([]);
+  const [domainDraft, setDomainDraft] = useState("");
 
   async function reload() {
-    const [c, m] = await Promise.all([client.getClient(id), client.clientMembers(id)]);
+    const [c, m, d] = await Promise.all([
+      client.getClient(id),
+      client.clientMembers(id),
+      client.clientEmailDomains(id),
+    ]);
     setOrg(c.client);
     setName(c.client.name);
     setDescription(c.client.description);
     setMembers(m.members);
+    setEmailDomains(d.domains);
   }
 
   useEffect(() => {
@@ -187,6 +194,7 @@ export function ClientSettingsPage({
             items={[
               { path: "details", label: "Details" },
               { path: "people", label: "People" },
+              { path: "email-domains", label: "Email domains" },
               { path: "danger", label: "Danger zone", ownerOnly: true },
             ]}
           />
@@ -278,6 +286,79 @@ export function ClientSettingsPage({
                 }
               />
             </>
+          )}
+
+          {section === "email-domains" && (
+            <div className="settings-form">
+              <h1>Email domains</h1>
+              <p>
+                People with these email domains can sign up and join this space after verifying
+                their email.
+              </p>
+              {emailDomains.length === 0 ? (
+                <p className="muted">No domains yet.</p>
+              ) : (
+                <ul className="domain-list">
+                  {emailDomains.map((d) => (
+                    <li key={d}>
+                      <span>@{d}</span>
+                      {isOwner && (
+                        <button
+                          type="button"
+                          className="btn-subtle sm"
+                          onClick={() => {
+                            const next = emailDomains.filter((x) => x !== d);
+                            void client
+                              .putClientEmailDomains(id, next)
+                              .then((r) => {
+                                setEmailDomains(r.domains);
+                                setMsg("Saved");
+                              })
+                              .catch((err) =>
+                                setError(err instanceof Error ? err.message : "error"),
+                              );
+                          }}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {isOwner && (
+                <form
+                  className="inline-add"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const raw = domainDraft.trim().replace(/^@/, "").toLowerCase();
+                    if (!raw) return;
+                    const next = [...new Set([...emailDomains, raw])];
+                    void client
+                      .putClientEmailDomains(id, next)
+                      .then((r) => {
+                        setEmailDomains(r.domains);
+                        setDomainDraft("");
+                        setMsg("Saved");
+                      })
+                      .catch((err) => setError(err instanceof Error ? err.message : "error"));
+                  }}
+                >
+                  <label>
+                    Add domain
+                    <input
+                      value={domainDraft}
+                      onChange={(e) => setDomainDraft(e.target.value)}
+                      placeholder="didim.com"
+                      required
+                    />
+                  </label>
+                  <button className="btn-primary" type="submit">
+                    Add
+                  </button>
+                </form>
+              )}
+            </div>
           )}
 
           {section === "danger" && isOwner && (

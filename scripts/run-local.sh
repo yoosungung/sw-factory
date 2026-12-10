@@ -28,7 +28,7 @@ ENV_FILE="$LOCAL_DIR/.env"
 DATA_DIR="${DATA_DIR:-${DATA_HOST:-$LOCAL_DIR/.local-data}}"
 CONFIG="${AGENTS_FILE:-$DEPLOY/agents.yaml}"
 # Same default as Docker / deploy/env.example. Local Vite: FACTORY_BASE_URL=http://localhost:5173
-FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.askwho.net}"
+FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.didim.app}"
 SKIP_MIGRATE="${SKIP_MIGRATE:-0}"
 SKIP_AGENT="${SKIP_AGENT:-0}"
 SKIP_VITE="${SKIP_VITE:-0}"
@@ -56,7 +56,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
   if [[ -f "$DEPLOY/env.example" ]]; then
     cp "$DEPLOY/env.example" "$ENV_FILE"
     set -a && source "$ENV_FILE" && set +a
-    FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.askwho.net}"
+    FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.didim.app}"
     echo "Created $ENV_FILE (FACTORY_BASE_URL=$FACTORY_BASE_URL)"
   else
     echo "Missing $ENV_FILE — cp deploy/env.example deploy/local/.env" >&2
