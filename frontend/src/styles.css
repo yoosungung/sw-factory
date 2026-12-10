@@ -2501,33 +2501,107 @@ select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.schedule-checks {
+.schedule-filters {
   display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--ds-background-neutral, rgba(0, 0, 0, 0.02));
 }
-.schedule-checks legend {
-  padding: 0;
+.schedule-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.schedule-filter-label {
+  flex: 0 0 auto;
+  min-width: 52px;
   font-size: 12px;
   font-weight: 600;
+  line-height: 16px;
 }
-.schedule-check-option {
+.schedule-filter-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 14px;
+}
+.schedule-filter-opts {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-weight: 400;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
 }
-.schedule-check-option input {
-  width: auto;
-  margin-top: 2px;
-}
-.schedule-check-option span {
-  display: grid;
-  gap: 2px;
+.schedule-filter-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  max-width: 100%;
   font-size: 13px;
+  font-weight: 400;
   line-height: 18px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.schedule-filter-check input {
+  width: auto;
+  margin: 0;
+  flex: 0 0 auto;
+}
+.schedule-filter-name {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+.schedule-filter-check .schedule-filter-hint {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.schedule-gates {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.schedule-gates > .schedule-filter-label {
+  min-width: 0;
+}
+.schedule-gate-list {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.schedule-gate-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.schedule-gate-line input {
+  width: auto;
+  margin: 0;
+  flex: 0 0 auto;
+}
+.schedule-gate-name {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+.schedule-gate-desc {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
 }
 @media (max-width: 720px) {
   .schedules-split {

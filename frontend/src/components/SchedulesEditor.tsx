@@ -194,88 +194,88 @@ export function SchedulesEditor({ value, onChange, agentOptions = [] }: Props) {
                   required
                 />
               </label>
-              <fieldset className="schedule-checks">
-                <legend>agents</legend>
-                <p className="muted">
-                  선택된 sessions만 wake합니다. 비우면 Space sessions 전원.
-                </p>
-                {agentOptions.length === 0 ? (
-                  <p className="muted">Space People에 sessions agent가 없습니다.</p>
-                ) : (
-                  agentOptions.map((opt) => {
-                    const checked = (row.agents ?? []).includes(opt.id);
-                    return (
-                      <label key={opt.id} className="schedule-check-option">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) =>
-                            update({
-                              agents: toggleList(
-                                row.agents,
-                                opt.id,
-                                e.target.checked,
-                                knownAgentIds,
-                                agentOrder,
-                              ),
-                            })
-                          }
-                        />
-                        <span>
-                          <strong>{opt.label}</strong>
-                          {opt.hint ? (
-                            <span className="muted"> — {opt.hint}</span>
-                          ) : null}
-                        </span>
-                      </label>
-                    );
-                  })
-                )}
-                {(row.agents ?? []).some((a) => !knownAgentIds.has(a)) && (
-                  <p className="muted">
-                    Unknown agents kept:{" "}
-                    {(row.agents ?? []).filter((a) => !knownAgentIds.has(a)).join(", ")}
-                  </p>
-                )}
-              </fieldset>
-              <fieldset className="schedule-checks">
-                <legend>gates</legend>
-                <p className="muted">
-                  선택 항목을 모두 만족할 때만 발사합니다. 비우면 항상 발사.
-                </p>
-                {GATE_OPTIONS.map((opt) => {
-                  const checked = (row.gates ?? []).includes(opt.id);
-                  return (
-                    <label key={opt.id} className="schedule-check-option">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) =>
-                          update({
-                            gates: toggleList(
-                              row.gates,
-                              opt.id,
-                              e.target.checked,
-                              KNOWN_GATES,
-                              GATE_OPTIONS.map((o) => o.id),
-                            ),
-                          })
-                        }
-                      />
-                      <span>
-                        <strong>{opt.label}</strong>
-                        <span className="muted"> — {opt.hint}</span>
+              <div className="schedule-filters">
+                <div className="schedule-filter-row">
+                  <span className="schedule-filter-label">Agents</span>
+                  {agentOptions.length === 0 ? (
+                    <span className="muted schedule-filter-hint">No sessions agents</span>
+                  ) : (
+                    <div className="schedule-filter-opts" role="group" aria-label="agents">
+                      {agentOptions.map((opt) => {
+                        const on = (row.agents ?? []).includes(opt.id);
+                        return (
+                          <label key={opt.id} className="schedule-filter-check">
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              onChange={(e) =>
+                                update({
+                                  agents: toggleList(
+                                    row.agents,
+                                    opt.id,
+                                    e.target.checked,
+                                    knownAgentIds,
+                                    agentOrder,
+                                  ),
+                                })
+                              }
+                            />
+                            <span className="schedule-filter-name">{opt.label}</span>
+                            {opt.hint ? (
+                              <span className="muted schedule-filter-hint">{opt.hint}</span>
+                            ) : null}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {(row.agents ?? []).some((a) => !knownAgentIds.has(a)) && (
+                    <span className="muted schedule-filter-hint">
+                      +
+                      {(row.agents ?? [])
+                        .filter((a) => !knownAgentIds.has(a))
+                        .join(", ")}
+                    </span>
+                  )}
+                </div>
+                <div className="schedule-gates">
+                  <span className="schedule-filter-label">Gates</span>
+                  <div className="schedule-gate-list" role="group" aria-label="gates">
+                    {GATE_OPTIONS.map((opt) => {
+                      const on = (row.gates ?? []).includes(opt.id);
+                      return (
+                        <label key={opt.id} className="schedule-gate-line">
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={(e) =>
+                              update({
+                                gates: toggleList(
+                                  row.gates,
+                                  opt.id,
+                                  e.target.checked,
+                                  KNOWN_GATES,
+                                  GATE_OPTIONS.map((o) => o.id),
+                                ),
+                              })
+                            }
+                          />
+                          <span className="schedule-gate-name">{opt.label}</span>
+                          <span className="muted schedule-gate-desc">{opt.hint}</span>
+                        </label>
+                      );
+                    })}
+                    {(row.gates ?? []).some((g) => !KNOWN_GATES.has(g)) && (
+                      <span className="muted schedule-filter-hint">
+                        +
+                        {(row.gates ?? [])
+                          .filter((g) => !KNOWN_GATES.has(g))
+                          .join(", ")}
                       </span>
-                    </label>
-                  );
-                })}
-                {(row.gates ?? []).some((g) => !KNOWN_GATES.has(g)) && (
-                  <p className="muted">
-                    Unknown gates kept:{" "}
-                    {(row.gates ?? []).filter((g) => !KNOWN_GATES.has(g)).join(", ")}
-                  </p>
-                )}
-              </fieldset>
+                    )}
+                  </div>
+                </div>
+              </div>
               <label>
                 prompt
                 <textarea

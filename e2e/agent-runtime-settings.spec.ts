@@ -33,8 +33,8 @@ test("space agent runtime + Space People lane/agent + project git", async ({ pag
     page.locator(".schedule-detail").locator('label:has-text("cron") input'),
     "5 * * * *",
   );
-  const pmAgent = page.locator(".schedule-detail .schedule-check-option").filter({
-    hasText: "pm",
+  const pmAgent = page.locator('.schedule-detail [aria-label="agents"] label').filter({
+    hasText: /^pm$/,
   });
   if ((await pmAgent.count()) > 0) {
     await pmAgent.locator('input[type="checkbox"]').check();
