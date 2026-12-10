@@ -1,18 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AgentSchedule } from "../api";
 
-function splitCsv(raw: string): string[] | undefined {
-  const parts = raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return parts.length ? parts : undefined;
-}
-
-function joinCsv(parts?: string[]): string {
-  return (parts ?? []).join(", ");
-}
-
 function splitLines(raw: string): string[] | undefined {
   const parts = raw
     .split("\n")
@@ -35,6 +23,28 @@ function emptySchedule(): AgentSchedule {
     success_checks: [],
   };
 }
+
+/** Gateway-supported schedule gates (AND). Empty = always fire. */
+const GATE_OPTIONS: Array<{ id: string; label: string; hint: string }> = [
+  {
+    id: "flow_active",
+    label: "flow_active",
+    hint: "In Progress / Review / Deploy / QA 등 활성 플로우가 있을 때만",
+  },
+  {
+    id: "in_progress",
+    label: "in_progress",
+    hint: "In Progress 티켓이 있을 때만",
+  },
+];
+const KNOWN_GATES = new Set(GATE_OPTIONS.map((g) => g.id));
+
+export type ScheduleAgentOption = {
+  /** Value stored in schedule.agents[] — gateway matches agent name */
+  id: string;
+  label: string;
+  hint?: string;
+};
 
 export function validateSchedules(schedules: AgentSchedule[]): string | null {
   for (let i = 0; i < schedules.length; i++) {
@@ -63,13 +73,33 @@ export function normalizeSchedules(schedules: AgentSchedule[]): AgentSchedule[] 
   }));
 }
 
+function toggleList(
+  prev: string[] | undefined,
+  id: string,
+  checked: boolean,
+  knownIds: Set<string>,
+  knownOrder: string[],
+): string[] | undefined {
+  const current = prev ?? [];
+  const unknown = current.filter((x) => !knownIds.has(x));
+  const nextKnown = knownOrder.filter((kid) =>
+    kid === id ? checked : current.includes(kid),
+  );
+  const next = [...nextKnown, ...unknown];
+  return next.length ? next : undefined;
+}
+
 type Props = {
   value: AgentSchedule[];
   onChange: (next: AgentSchedule[]) => void;
+  /** Space sessions agents (name = schedule.agents value). */
+  agentOptions?: ScheduleAgentOption[];
 };
 
-export function SchedulesEditor({ value, onChange }: Props) {
+export function SchedulesEditor({ value, onChange, agentOptions = [] }: Props) {
   const [selected, setSelected] = useState<number | null>(value.length ? 0 : null);
+  const knownAgentIds = new Set(agentOptions.map((a) => a.id));
+  const agentOrder = agentOptions.map((a) => a.id);
 
   useEffect(() => {
     if (value.length === 0) {
@@ -164,22 +194,88 @@ export function SchedulesEditor({ value, onChange }: Props) {
                   required
                 />
               </label>
-              <label>
-                agents (comma)
-                <input
-                  value={joinCsv(row.agents)}
-                  onChange={(e) => update({ agents: splitCsv(e.target.value) })}
-                  placeholder="pm"
-                />
-              </label>
-              <label>
-                gates (comma)
-                <input
-                  value={joinCsv(row.gates)}
-                  onChange={(e) => update({ gates: splitCsv(e.target.value) })}
-                  placeholder="flow_active"
-                />
-              </label>
+              <fieldset className="schedule-checks">
+                <legend>agents</legend>
+                <p className="muted">
+                  선택된 sessions만 wake합니다. 비우면 Space sessions 전원.
+                </p>
+                {agentOptions.length === 0 ? (
+                  <p className="muted">Space People에 sessions agent가 없습니다.</p>
+                ) : (
+                  agentOptions.map((opt) => {
+                    const checked = (row.agents ?? []).includes(opt.id);
+                    return (
+                      <label key={opt.id} className="schedule-check-option">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            update({
+                              agents: toggleList(
+                                row.agents,
+                                opt.id,
+                                e.target.checked,
+                                knownAgentIds,
+                                agentOrder,
+                              ),
+                            })
+                          }
+                        />
+                        <span>
+                          <strong>{opt.label}</strong>
+                          {opt.hint ? (
+                            <span className="muted"> — {opt.hint}</span>
+                          ) : null}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+                {(row.agents ?? []).some((a) => !knownAgentIds.has(a)) && (
+                  <p className="muted">
+                    Unknown agents kept:{" "}
+                    {(row.agents ?? []).filter((a) => !knownAgentIds.has(a)).join(", ")}
+                  </p>
+                )}
+              </fieldset>
+              <fieldset className="schedule-checks">
+                <legend>gates</legend>
+                <p className="muted">
+                  선택 항목을 모두 만족할 때만 발사합니다. 비우면 항상 발사.
+                </p>
+                {GATE_OPTIONS.map((opt) => {
+                  const checked = (row.gates ?? []).includes(opt.id);
+                  return (
+                    <label key={opt.id} className="schedule-check-option">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          update({
+                            gates: toggleList(
+                              row.gates,
+                              opt.id,
+                              e.target.checked,
+                              KNOWN_GATES,
+                              GATE_OPTIONS.map((o) => o.id),
+                            ),
+                          })
+                        }
+                      />
+                      <span>
+                        <strong>{opt.label}</strong>
+                        <span className="muted"> — {opt.hint}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+                {(row.gates ?? []).some((g) => !KNOWN_GATES.has(g)) && (
+                  <p className="muted">
+                    Unknown gates kept:{" "}
+                    {(row.gates ?? []).filter((g) => !KNOWN_GATES.has(g)).join(", ")}
+                  </p>
+                )}
+              </fieldset>
               <label>
                 prompt
                 <textarea

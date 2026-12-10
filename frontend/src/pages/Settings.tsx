@@ -331,7 +331,17 @@ export function ClientSettingsPage({
                 pool_size
                 <input value={poolSize} onChange={(e) => setPoolSize(e.target.value)} />
               </label>
-              <SchedulesEditor value={agentSchedules} onChange={setAgentSchedules} />
+              <SchedulesEditor
+                value={agentSchedules}
+                onChange={setAgentSchedules}
+                agentOptions={members
+                  .filter((m) => m.agent_type === "sessions")
+                  .map((m) => ({
+                    id: m.name,
+                    label: m.name,
+                    hint: m.lane ? `lane ${m.lane}` : undefined,
+                  }))}
+              />
               <button className="btn-primary" type="submit">
                 Save
               </button>

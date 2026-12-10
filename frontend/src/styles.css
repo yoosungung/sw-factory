@@ -2501,6 +2501,34 @@ select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.schedule-checks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.schedule-checks legend {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.schedule-check-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 400;
+}
+.schedule-check-option input {
+  width: auto;
+  margin-top: 2px;
+}
+.schedule-check-option span {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 18px;
+}
 @media (max-width: 720px) {
   .schedules-split {
     grid-template-columns: 1fr;
