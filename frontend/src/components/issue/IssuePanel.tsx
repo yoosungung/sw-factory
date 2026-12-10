@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import {
   ApiError,
@@ -63,6 +63,35 @@ function useEscape(onClose: () => void, active: boolean) {
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
   }, [onClose, active]);
+}
+
+/** Board/list rows that open or switch the inspector — must not count as "outside". */
+const ISSUE_OPENER_SEL = ".issue-card, .backlog-row, .list-row.list-issue, .list-row.linkish";
+/** Other overlays (Prompt/Create) rendered beside the drawer. */
+const OTHER_OVERLAY_SEL = ".create-layer, .create-dialog, .issue-modal-layer";
+
+function useSidebarOutsideClose(
+  drawerRef: RefObject<HTMLElement | null>,
+  onClose: () => void,
+  active: boolean,
+) {
+  useEffect(() => {
+    if (!active) return;
+    function onDoc(e: MouseEvent) {
+      const drawer = drawerRef.current;
+      if (!drawer) return;
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      if (drawer.contains(target)) return;
+      if (target.closest(ISSUE_OPENER_SEL)) return;
+      if (target.closest(OTHER_OVERLAY_SEL)) return;
+      const dialog = target.closest('[role="dialog"]');
+      if (dialog && dialog !== drawer) return;
+      onClose();
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [drawerRef, onClose, active]);
 }
 
 function BadgePicker({
@@ -220,7 +249,9 @@ export function IssuePanel({
   } | null>(null);
   const [children, setChildren] = useState<Ticket[]>([]);
   const [childTitle, setChildTitle] = useState("");
+  const drawerRef = useRef<HTMLElement | null>(null);
   useEscape(onClose, true);
+  useSidebarOutsideClose(drawerRef, onClose, mode === "sidebar");
 
   useEffect(() => {
     void client.projectStatuses(project.id).then((r) => setStatuses(r.statuses));
@@ -912,9 +943,9 @@ export function IssuePanel({
     );
   }
 
-  // Non-modal inspector: no backdrop dim; board stays interactive
+  // Non-modal inspector: no backdrop dim; board stays interactive; outside-click closes
   return (
-    <aside className="drawer" role="dialog">
+    <aside className="drawer" role="dialog" ref={drawerRef}>
       {content}
     </aside>
   );
