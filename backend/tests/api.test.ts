@@ -2983,7 +2983,7 @@ describe("A15 People/settings → runtime-config", () => {
             pool_size: 2,
             org_wiki: {
               git_repo_url: "https://github.com/example/wiki.git",
-              repo_id: "org-wiki",
+              repo_id: "custom-wiki",
             },
           },
           schedules: [

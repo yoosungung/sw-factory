@@ -58,13 +58,12 @@ test("space agent runtime + Space People lane/agent + project git", async ({ pag
   const body = (await settings.json()) as {
     runtime: {
       pool_size?: number;
-      org_wiki?: { git_repo_url?: string; repo_id?: string };
+      org_wiki?: { git_repo_url?: string };
     };
     schedules: Array<{ id: string; cron: string; agents?: string[] }>;
   };
   expect(body.runtime.pool_size).toBe(3);
   expect(body.runtime.org_wiki?.git_repo_url).toBe("https://github.com/example/wiki.git");
-  expect(body.runtime.org_wiki?.repo_id).toBe("org-wiki");
   expect(body.schedules.some((s) => s.id === "e2e-check" && s.cron === "5 * * * *")).toBeTruthy();
 
   await page.goto(`/clients/${clientId}/settings/people`);

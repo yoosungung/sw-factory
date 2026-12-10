@@ -112,11 +112,7 @@ function orgWikiFromRuntime(runtime: RuntimeBlob): {
   const url =
     typeof blob.git_repo_url === "string" ? blob.git_repo_url.trim() : "";
   if (!url) return null;
-  const idRaw =
-    typeof blob.repo_id === "string" && blob.repo_id.trim()
-      ? blob.repo_id.trim()
-      : "org-wiki";
-  return { id: idRaw.slice(0, 64), git_repo_url: url };
+  return { id: "org-wiki", git_repo_url: url };
 }
 
 export async function composeRuntimeConfig(

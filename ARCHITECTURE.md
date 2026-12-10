@@ -258,7 +258,7 @@ CHECK (successor_id != blocker_id)
 | DELETE | `/api/clients/:id/members/:userId` | owner만 멤버 제거 (단, 마지막 owner 제거 불가) |
 | GET | `/api/clients/:id/email-domains` | 멤버; `{ domains: string[] }` |
 | PUT | `/api/clients/:id/email-domains` | `{ domains: string[] }` — **owner만**, 전체 치환(소문자 host·중복 제거; `@`·공백 거부 → 400) |
-| GET | `/api/clients/:id/agent-settings` | 멤버; `{ runtime, schedules }`. `runtime.org_wiki?: { git_repo_url, repo_id? }`(기본 `org-wiki`) — Space 공용 wiki(**Details** UI; Project 아님) |
+| GET | `/api/clients/:id/agent-settings` | 멤버; `{ runtime, schedules }`. `runtime.org_wiki?: { git_repo_url }` — Space 공용 wiki(**Details** URL만; catalog/`km` id는 고정 `org-wiki`; Project 아님) |
 | PUT | `/api/clients/:id/agent-settings` | `{ runtime?, schedules? }` — **owner만**; 부분 갱신 허용 |
 
 ### Projects
@@ -318,7 +318,7 @@ CHECK (successor_id != blocker_id)
 | --- | --- | --- |
 | GET | `/api/agent/events` | query `after_id`, `limit`(기본 100, 최대 500), optional `client_ids`(콤마 또는 반복). **세션 인증 필수**(gateway 전용 시스템 유저로 로그인). `client_ids`가 있으면 **서버측** `WHERE client_id IN (…) AND keyset` — 클라이언트 필터 금지. 없으면 전 outbox(legacy). 응답 `{ events }` — 각 항목에 `client_id`, `payload`(JSON 객체). Worker→agent push 없음. |
 | GET | `/api/agent/flow-gates` | 세션 필수. query optional `client_ids`. `{ in_progress, flow_active }` — 티켓 status EXISTS (`in_progress`; dual-loop 활성 컬럼). `client_ids`가 있으면 해당 Space `projects`로 스코프; 없으면 공장 전역(legacy). gateway 스케줄 게이트 전용. |
-| GET | `/api/agent/runtime-config` | 세션 필수. query `client_names`(콤마/반복, 필수 1+). 멤버인 Space만. **Space People**(`lane`·`agent_type`)·Project `git_repo_url`/`repo_id`/`mode`·`client_agent_settings`를 **AgentsFile 동등** `{ factory_base_url, settings, prompts, repos, agents }`로 합성. `repos[]` = Space project 중 `git_repo_url` 있는 행 + **`runtime.org_wiki`**(있으면 catalog에 upsert, SSOT·동명 project URL 덮어씀). sessions `repo_ids`/`primary_repo` = **자기 project만**(`repo_id`≡`name`/`persona`); **`km` → `org_wiki.repo_id`(기본 `org-wiki`)만**. **`pm.roadmaps`** = `mode=development`+git project. `settings.client_ids` = resolve UUID. Worker→agent push 없음. |
+| GET | `/api/agent/runtime-config` | 세션 필수. query `client_names`(콤마/반복, 필수 1+). 멤버인 Space만. **Space People**(`lane`·`agent_type`)·Project `git_repo_url`/`repo_id`/`mode`·`client_agent_settings`를 **AgentsFile 동등** `{ factory_base_url, settings, prompts, repos, agents }`로 합성. `repos[]` = Space project 중 `git_repo_url` 있는 행 + **`runtime.org_wiki`**(있으면 catalog에 upsert, SSOT·동명 project URL 덮어씀). sessions `repo_ids`/`primary_repo` = **자기 project만**(`repo_id`≡`name`/`persona`); **`km` → 고정 `org-wiki`만**. **`pm.roadmaps`** = `mode=development`+git project. `settings.client_ids` = resolve UUID. Worker→agent push 없음. |
 | POST | `/api/agent/prompts` | body `{ project_id, target, prompt, ticket_id? }`. **세션 쿠키** 필수. 호출자와 `target` 해석 유저 **모두** 해당 `project_members`. `target`은 `users.name` 우선(대소문자 무시 exact) 또는 `users.id` UUID. `ticket_id`가 있으면 그 티켓은 `project_id` 소속이어야 한다. 성공 시 `agent_event_log`에 `event_type=manual_prompt`·`client_id`=`projects.client_id` 동기 append 후 `{ id, at }` (event 행). Worker→agent push 없음. |
 | POST | `/api/agent/hitl-mail` | body `{ to, subject, text, from? }`. **세션 쿠키** 필수(gateway). Worker `HITL_EMAIL`로 HITL 메일 발송(gateway가 human persona `email`을 `to`로 넣음; agent 제외). `from` 기본 `HITL_MAIL_FROM` 또는 `hitl@didim.app`. 바인딩 미설정 시 `503 email_binding_unavailable`. |
 

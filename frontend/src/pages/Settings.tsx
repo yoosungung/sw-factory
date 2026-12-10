@@ -199,7 +199,6 @@ export function ClientSettingsPage({
   const [pollIntervalMs, setPollIntervalMs] = useState("3000");
   const [poolSize, setPoolSize] = useState("4");
   const [orgWikiUrl, setOrgWikiUrl] = useState("");
-  const [orgWikiRepoId, setOrgWikiRepoId] = useState("org-wiki");
 
   async function reload() {
     const [c, m, d, ag] = await Promise.all([
@@ -219,16 +218,10 @@ export function ClientSettingsPage({
     setPoolSize(String(ag.runtime?.pool_size ?? 4));
     const wiki = ag.runtime?.org_wiki;
     if (wiki && typeof wiki === "object" && !Array.isArray(wiki)) {
-      const w = wiki as { git_repo_url?: unknown; repo_id?: unknown };
+      const w = wiki as { git_repo_url?: unknown };
       setOrgWikiUrl(typeof w.git_repo_url === "string" ? w.git_repo_url : "");
-      setOrgWikiRepoId(
-        typeof w.repo_id === "string" && w.repo_id.trim()
-          ? w.repo_id.trim()
-          : "org-wiki",
-      );
     } else {
       setOrgWikiUrl("");
-      setOrgWikiRepoId("org-wiki");
     }
   }
 
@@ -287,10 +280,7 @@ export function ClientSettingsPage({
                     const nextRuntime = { ...agentRuntime };
                     const url = orgWikiUrl.trim();
                     if (url) {
-                      nextRuntime.org_wiki = {
-                        git_repo_url: url,
-                        repo_id: orgWikiRepoId.trim() || "org-wiki",
-                      };
+                      nextRuntime.org_wiki = { git_repo_url: url };
                     } else {
                       delete nextRuntime.org_wiki;
                     }
@@ -300,18 +290,12 @@ export function ClientSettingsPage({
                     setAgentRuntime(ag.runtime);
                     const wiki = ag.runtime?.org_wiki;
                     if (wiki && typeof wiki === "object" && !Array.isArray(wiki)) {
-                      const w = wiki as { git_repo_url?: unknown; repo_id?: unknown };
+                      const w = wiki as { git_repo_url?: unknown };
                       setOrgWikiUrl(
                         typeof w.git_repo_url === "string" ? w.git_repo_url : "",
                       );
-                      setOrgWikiRepoId(
-                        typeof w.repo_id === "string" && w.repo_id.trim()
-                          ? w.repo_id.trim()
-                          : "org-wiki",
-                      );
                     } else {
                       setOrgWikiUrl("");
-                      setOrgWikiRepoId("org-wiki");
                     }
                   }
                   setMsg("Saved");
@@ -338,17 +322,9 @@ export function ClientSettingsPage({
                   disabled={!isOwner}
                 />
               </label>
-              <label>
-                Org wiki repo id
-                <input
-                  value={orgWikiRepoId}
-                  onChange={(e) => setOrgWikiRepoId(e.target.value)}
-                  placeholder="org-wiki"
-                  disabled={!isOwner}
-                />
-              </label>
               <p className="muted">
-                Space knowledge repo for km (not a product Project). Owner can edit.
+                Space knowledge repo for km (catalog id fixed as org-wiki; not a product
+                Project). Owner can edit.
               </p>
               <button className="btn-primary" type="submit">
                 Save

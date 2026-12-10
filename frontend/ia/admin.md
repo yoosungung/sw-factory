@@ -40,8 +40,8 @@ Space/사이트 관리 축소.
 
 ### 3.1 Details — `.../details`
 
-**Layout:** name, description, **org-wiki**(`git_repo_url` + optional `repo_id`, 기본 `org-wiki`; km primary). 본문(`.settings-form`) max-width **720px**.  
-**API:** `GET/PATCH /api/clients/:id` + owner는 `PUT .../agent-settings`로 `runtime.org_wiki` 저장(schedules 유지).  
+**Layout:** name, description, **org-wiki URL**만(catalog/`km` id 고정 `org-wiki`). 본문(`.settings-form`) max-width **720px**.  
+**API:** `GET/PATCH /api/clients/:id` + owner는 `PUT .../agent-settings`로 `runtime.org_wiki={ git_repo_url }` 저장(schedules 유지).  
 **Connections:** ← Space hub.
 
 ### 3.2 People — `.../people`
@@ -143,7 +143,7 @@ Space People와 동일 UX이지만 **Access(role)만** (Lane/Agent는 Space sett
 Space settings:
 
 ```
-Details          ← + org-wiki URL / repo id (owner save)
+Details          ← + org-wiki URL (owner save; id=org-wiki)
 People
 Email domains
 Agent runtime   ← schedules / pool (owner)
