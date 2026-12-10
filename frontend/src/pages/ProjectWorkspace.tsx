@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   client,
@@ -53,6 +53,9 @@ export function ProjectWorkspace({ user, onLogout }: { user: User; onLogout: () 
   const typeFilter = parseTicketTypeFilter(qs.get("type"));
   const issueId = qs.get("issue");
   const issueUiParam = qs.get("issueUi");
+  /** Guards in-flight refresh from reopening the inspector after closeIssue. */
+  const issueIdRef = useRef(issueId);
+  issueIdRef.current = issueId;
 
   const { clients } = useClients();
   const allProjects = useAllProjects();
@@ -124,6 +127,7 @@ export function ProjectWorkspace({ user, onLogout }: { user: User; onLogout: () 
   }
 
   async function refresh() {
+    const syncIssueId = issueId;
     const [p, k, m, mem] = await Promise.all([
       client.project(id),
       client.kanban(id, includeArchived),
@@ -141,19 +145,25 @@ export function ProjectWorkspace({ user, onLogout }: { user: User; onLogout: () 
     setMilestones(m.tickets);
     setMembers(mem.members);
     setOrg((await client.getClient(p.project.client_id)).client);
-    if (issueId) {
+    if (syncIssueId) {
       const all = [...Object.values(k.columns).flat(), ...m.tickets];
-      const found = all.find((x) => x.id === issueId);
+      const found = all.find((x) => x.id === syncIssueId);
       if (found) {
-        setSelected(found);
-        touchRecentTicket(found.id);
+        if (issueIdRef.current === syncIssueId) {
+          setSelected(found);
+          touchRecentTicket(found.id);
+        }
       } else {
         try {
-          const r = await client.getTicket(issueId);
-          setSelected(r.ticket);
-          touchRecentTicket(r.ticket.id);
+          const r = await client.getTicket(syncIssueId);
+          if (issueIdRef.current === syncIssueId) {
+            setSelected(r.ticket);
+            touchRecentTicket(r.ticket.id);
+          }
         } catch {
-          setSelected(null);
+          if (issueIdRef.current === syncIssueId) {
+            setSelected(null);
+          }
         }
       }
     }
