@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "sw-factory",
-      "database_id": "b99bfabe-e829-4880-9072-029f6fed80e6",
+      "database_id": "f991c8bf-87d4-42fe-8ef0-c7788bb25a6a",
       "migrations_dir": "backend/migrations"
     }
   ],
