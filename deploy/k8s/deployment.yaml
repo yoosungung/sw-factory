@@ -26,6 +26,13 @@ spec:
               value: https://factory.didim.app
             - name: DATA_DIR
               value: /data
+            # A15: prefer CLIENT_NAMES (Space name) over hand-edited yaml UUIDs
+            - name: CLIENT_NAMES
+              valueFrom:
+                secretKeyRef:
+                  name: sw-factory-agent
+                  key: CLIENT_NAMES
+                  optional: true
             - name: AGENTS_YAML
               value: /config/agents.yaml
             # 1 (default in entrypoint) = ensureRepos on start; set "0" to skip

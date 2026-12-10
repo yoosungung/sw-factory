@@ -17,6 +17,7 @@ macOS + Chromium 조합에서 Playwright 기본 `fill`/`click`이 hang 되는 �
 | `projects-newest.spec.ts` | `/projects` 헤더 고정 스크롤 · List/Board 최신 티켓이 위 · Backlog/List `.page-scroll` |
 | `admin.spec.ts` | 시드 admin `/admin` · `.page-scroll` 사용자 테이블 · Space 생성 · 이메일 초대 |
 | `agent-prompt.spec.ts` | Tickets 툴바 Prompt agent → `POST /api/agent/prompts` ack · Issue 헤더 `ticket_id` 스코프 |
+| `agent-runtime-settings.spec.ts` | A15 Space Agent runtime 저장 · Project git/repo_id · People Agent 컬럼 |
 
 API 단위 테스트는 `npm test`(Vitest). E2E는 브라우저 플로우만.
 

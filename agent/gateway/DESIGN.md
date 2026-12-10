@@ -70,6 +70,6 @@ npm run agent:gateway:build
 
 환경: `GATEWAY_SESSION_COOKIE`, 선택 `FACTORY_BASE_URL`, `CURSOR_API_KEY`(실 SDK; 없으면/`--mock`이면 mock), HITL Gmail 변수(위).
 
-**Space shard (A14):** `agents.yaml` `settings.client_ids: [uuid, …]`로 이 인스턴스가 담당할 Space를 고정한다. 생략/`[]` = 전 Space(legacy single-GW). 멀티 인스턴스 시 **배타 partition**(겹침·커버리지는 운영 계약; Worker lease 없음), 인스턴스마다 **별 PVC**·**별 `GATEWAY_SESSION_COOKIE`**·별 `acked_id`. events/flow-gates는 서버측 `client_ids` 필터만 사용(클라이언트 스킵 금지). persona는 해당 Space project_members여야 wake된다.
+**Space shard (A14/A15):** 부트스트랩 `FACTORY_BASE_URL` + `CLIENT_NAMES` + `GATEWAY_SESSION_COOKIE` → `GET /api/agent/runtime-config`이 People/settings를 AgentsFile로 합성(`settings.client_ids` = resolve UUID). 레거시 `--config agents.yaml`도 가능. 생략/`[]` = 전 Space(legacy single-GW). 멀티 인스턴스 시 **배타 partition**(겹침·커버리지는 운영 계약; Worker lease 없음), 인스턴스마다 **별 PVC**·**별 세션 쿠키**·별 `acked_id`. events/flow-gates는 서버측 `client_ids` 필터만 사용. persona는 해당 Space project_members(`agent_type=sessions`)여야 wake된다.
 
 **배포:** Docker entrypoint·macOS `run-gateway.sh`는 `sw-factory-gateway` 바이너리가 있으면 그걸 쓰고, 없으면 기존 `tsx` 경로로 폴백한다. cursor/persona seed는 Node 유지(이미지에서 Node 제거는 별 범위).

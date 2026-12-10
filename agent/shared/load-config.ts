@@ -177,11 +177,9 @@ function validateClientIds(doc: AgentsFile): void {
   doc.settings.client_ids = normalizeClientIds(doc.settings.client_ids);
 }
 
-export async function loadAgentsYaml(path: string): Promise<AgentsFile> {
-  const raw = await readFile(path, "utf8");
-  const doc = parseYaml(raw) as AgentsFile;
+export function normalizeAgentsFile(doc: AgentsFile): AgentsFile {
   if (!doc?.factory_base_url || !Array.isArray(doc.agents) || !doc.prompts) {
-    throw new Error("invalid agents.yaml: need factory_base_url, prompts, agents");
+    throw new Error("invalid agents config: need factory_base_url, prompts, agents");
   }
   doc.settings = doc.settings ?? {};
   doc.repos = doc.repos ?? [];
@@ -189,6 +187,100 @@ export async function loadAgentsYaml(path: string): Promise<AgentsFile> {
   validateSchedules(doc);
   validateClientIds(doc);
   return doc;
+}
+
+export async function loadAgentsYaml(path: string): Promise<AgentsFile> {
+  const raw = await readFile(path, "utf8");
+  const doc = parseYaml(raw) as AgentsFile;
+  return normalizeAgentsFile(doc);
+}
+
+/** Parse CLIENT_NAMES env (comma-separated). Empty → []. */
+export function parseClientNamesEnv(raw: string | undefined): string[] {
+  if (!raw?.trim()) return [];
+  return [
+    ...new Set(
+      raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+export async function loadAgentsFromRuntimeConfig(opts: {
+  factoryBaseUrl: string;
+  clientNames: string[];
+  sessionCookie: string;
+  fetchImpl?: typeof fetch;
+}): Promise<AgentsFile> {
+  if (opts.clientNames.length === 0) {
+    throw new Error("CLIENT_NAMES required for remote runtime-config");
+  }
+  const base = opts.factoryBaseUrl.replace(/\/$/, "");
+  const q = opts.clientNames
+    .map((n) => `client_names=${encodeURIComponent(n)}`)
+    .join("&");
+  const cookie = opts.sessionCookie.startsWith("lt_session=")
+    ? opts.sessionCookie
+    : `lt_session=${opts.sessionCookie}`;
+  const fetchFn = opts.fetchImpl ?? fetch;
+  const res = await fetchFn(`${base}/api/agent/runtime-config?${q}`, {
+    headers: { Cookie: cookie, Accept: "application/json" },
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(
+      `runtime-config HTTP ${res.status}: ${body.slice(0, 200)}`,
+    );
+  }
+  const doc = (await res.json()) as AgentsFile;
+  return normalizeAgentsFile(doc);
+}
+
+/**
+ * Prefer remote compose when CLIENT_NAMES(+FACTORY_BASE_URL+cookie) set;
+ * else legacy --config / AGENTS_YAML file.
+ */
+export async function loadAgentsConfig(opts: {
+  configPath?: string;
+  factoryBaseUrl?: string;
+  clientNames?: string[];
+  sessionCookie?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<AgentsFile> {
+  const names = opts.clientNames ?? parseClientNamesEnv(process.env.CLIENT_NAMES);
+  const cookie =
+    opts.sessionCookie ??
+    process.env.GATEWAY_SESSION_COOKIE ??
+    process.env.FACTORY_SESSION_COOKIE;
+  const base =
+    opts.factoryBaseUrl ??
+    process.env.FACTORY_BASE_URL ??
+    undefined;
+
+  if (names.length > 0) {
+    if (!base) {
+      throw new Error("FACTORY_BASE_URL required with CLIENT_NAMES");
+    }
+    if (!cookie) {
+      throw new Error("GATEWAY_SESSION_COOKIE required with CLIENT_NAMES");
+    }
+    return loadAgentsFromRuntimeConfig({
+      factoryBaseUrl: base,
+      clientNames: names,
+      sessionCookie: cookie,
+      fetchImpl: opts.fetchImpl,
+    });
+  }
+
+  const path = opts.configPath ?? process.env.AGENTS_YAML;
+  if (!path) {
+    throw new Error(
+      "Set CLIENT_NAMES(+FACTORY_BASE_URL+cookie) or --config / AGENTS_YAML",
+    );
+  }
+  return loadAgentsYaml(path);
 }
 
 export function parseListenAddr(addr: string): { host: string; port: number } {

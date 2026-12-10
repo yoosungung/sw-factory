@@ -14,17 +14,22 @@ LOG_DIR="${LOG_DIR:-$TOOLS/local-logs}"
 
 DATA_DIR="${DATA_DIR:-${DATA_HOST:-$LOCAL_DIR/.local-data}}"
 CONFIG="${AGENTS_FILE:-$DEPLOY/agents.yaml}"
+CLIENT_NAMES="${CLIENT_NAMES:-}"
 
 # launchd PATH is minimal — keep Homebrew / nvm / local npm shims.
 export PATH="${SWF_LAUNCHD_PATH:-/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:/usr/bin:/bin}:$PATH"
 
-if [[ ! -f "$CONFIG" ]]; then
-  echo "missing agents.yaml: $CONFIG" >&2
+if [[ -z "$CLIENT_NAMES" && ! -f "$CONFIG" ]]; then
+  echo "Set CLIENT_NAMES or provide agents.yaml at $CONFIG" >&2
   exit 1
 fi
 
 mkdir -p "$DATA_DIR" "$LOG_DIR"
 cd "$ROOT"
+
+export FACTORY_BASE_URL="${FACTORY_BASE_URL:-}"
+export CLIENT_NAMES
+export GATEWAY_SESSION_COOKIE="${GATEWAY_SESSION_COOKIE:-${FACTORY_SESSION_COOKIE:-}}"
 
 use_mock=1
 if [[ -n "${CURSOR_API_KEY:-}" && "${AGENT_BACKEND:-}" != "mock" && "${FORCE_MOCK:-0}" != "1" ]]; then
@@ -34,9 +39,11 @@ fi
 args=(
   "$ROOT/node_modules/.bin/tsx"
   "$ROOT/agent/cursor/src/cli.ts"
-  --config "$CONFIG"
   --data-dir "$DATA_DIR"
 )
+if [[ -z "$CLIENT_NAMES" ]]; then
+  args+=(--config "$CONFIG")
+fi
 if [[ "$use_mock" == "1" ]]; then
   args+=(--mock)
 fi

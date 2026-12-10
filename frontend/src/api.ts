@@ -7,11 +7,13 @@ export type User = {
 };
 
 export type MemberLane = "pm" | "ta" | "qa" | "aa" | "km" | "developer" | "mm";
+export type AgentType = "human" | "sessions";
 
 export type Member = {
   user_id: string;
   role: "owner" | "member";
   lane?: MemberLane | null;
+  agent_type?: AgentType;
   email: string;
   name: string;
 };
@@ -30,9 +32,20 @@ export type Project = {
   client_id: string;
   name: string;
   description: string;
+  git_repo_url?: string | null;
+  repo_id?: string | null;
   created_by: string;
   created_at: string;
   role?: "owner" | "member";
+};
+
+export type AgentSchedule = {
+  id: string;
+  cron: string;
+  prompt: string;
+  agents?: string[];
+  gates?: string[];
+  success_checks?: string[];
 };
 
 export type TicketPriority = "low" | "medium" | "high" | "urgent";
@@ -200,17 +213,41 @@ export const client = {
       method: "PUT",
       body: JSON.stringify({ domains }),
     }),
+  clientAgentSettings: (id: string) =>
+    api<{ runtime: Record<string, unknown>; schedules: AgentSchedule[] }>(
+      `/api/clients/${id}/agent-settings`,
+    ),
+  putClientAgentSettings: (
+    id: string,
+    body: { runtime?: Record<string, unknown>; schedules?: AgentSchedule[] },
+  ) =>
+    api<{ runtime: Record<string, unknown>; schedules: AgentSchedule[] }>(
+      `/api/clients/${id}/agent-settings`,
+      { method: "PUT", body: JSON.stringify(body) },
+    ),
 
   projects: (clientId?: string) =>
     api<{ projects: Project[] }>(
       `/api/projects${clientId ? `?client_id=${encodeURIComponent(clientId)}` : ""}`,
     ),
-  createProject: (body: { name: string; description?: string; client_id: string }) =>
+  createProject: (body: {
+    name: string;
+    description?: string;
+    client_id: string;
+    git_repo_url?: string | null;
+    repo_id?: string | null;
+  }) =>
     api<{ project: Project }>("/api/projects", { method: "POST", body: JSON.stringify(body) }),
   project: (id: string) => api<{ project: Project }>(`/api/projects/${id}`),
   patchProject: (
     id: string,
-    body: { name?: string; description?: string; client_id?: string },
+    body: {
+      name?: string;
+      description?: string;
+      client_id?: string;
+      git_repo_url?: string | null;
+      repo_id?: string | null;
+    },
   ) =>
     api<{ project: Project }>(`/api/projects/${id}`, {
       method: "PATCH",
@@ -221,7 +258,13 @@ export const client = {
   projectMembers: (id: string) => api<{ members: Member[] }>(`/api/projects/${id}/members`),
   addProjectMember: (
     id: string,
-    body: { user_id?: string; email?: string; role: "owner" | "member"; lane?: MemberLane | null },
+    body: {
+      user_id?: string;
+      email?: string;
+      role: "owner" | "member";
+      lane?: MemberLane | null;
+      agent_type?: AgentType;
+    },
   ) =>
     api<{ member: Member }>(`/api/projects/${id}/members`, {
       method: "POST",
@@ -230,7 +273,7 @@ export const client = {
   patchProjectMember: (
     id: string,
     userId: string,
-    body: { role?: "owner" | "member"; lane?: MemberLane | null },
+    body: { role?: "owner" | "member"; lane?: MemberLane | null; agent_type?: AgentType },
   ) =>
     api<{ member: Member }>(`/api/projects/${id}/members/${userId}`, {
       method: "PATCH",

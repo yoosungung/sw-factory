@@ -9,7 +9,7 @@ sw-factory(Auth, Clients, Projects, Tickets/Milestones, Comments, Files)를 Clou
 1. 브라우저·외부 클라이언트는 **Worker HTTP API만** 호출한다. D1·R2에 직접 접근하지 않는다. (단, R2 Presigned URL을 통한 다이렉트 바이너리 전송은 예외적으로 허용)
 2. 인증은 **HttpOnly + Secure + SameSite=Lax** 세션 쿠키와 D1 `sessions` 행으로 유지한다. JWT를 기본으로 쓰지 않는다. **코딩 agent도 동일** — email/password 로그인 후 세션 쿠키(PAT/`x-api-key` 신설 없음).
 3. **Client**는 고객사/조직 단위다. Client 리소스는 **client_members** 멤버십이 없으면 거부한다(fail-closed). **Space 생성(`POST /api/clients`)은 플랫폼 admin만** 가능하고, 생성자가 해당 client의 `owner`가 된다. `owner`만 client 삭제·멤버 관리(초대/역할변경/제거)가 가능하다.
-4. **Project**는 반드시 하나의 `client_id`에 속한다. 프로젝트 생성 시 해당 client의 멤버여야 한다. 프로젝트 리소스 접근은 **project_members** 기준 fail-closed. `owner`만 프로젝트 삭제·멤버 관리(초대/역할변경/제거)가 가능하다. 멤버의 optional **`lane`**(`pm`\|`ta`\|`qa`\|`aa`\|`km`\|`developer`\|`mm`)은 접근 권한이 아니라 **작업 배정**용이다.
+4. **Project**는 반드시 하나의 `client_id`에 속한다. 프로젝트 생성 시 해당 client의 멤버여야 한다. 프로젝트 리소스 접근은 **project_members** 기준 fail-closed. `owner`만 프로젝트 삭제·멤버 관리(초대/역할변경/제거)가 가능하다. 멤버의 optional **`lane`**(`pm`\|`ta`\|`qa`\|`aa`\|`km`\|`developer`\|`mm`)은 접근 권한이 아니라 **작업 배정**용이다. **`agent_type`**(`human`\|`sessions`, 기본 `human`)은 gateway 라우팅용 — `sessions`만 cursor persona로 wake된다. 프로젝트 optional **`git_repo_url`** / **`repo_id`**는 agent repo catalog 합성용이다.
 5. 첨부 **바이너리는 R2만** 저장한다. D1 `files`에는 메타데이터(key, mime, size, entity)만 둔다. 대용량은 `upload-url` → 임시 PUT(`direct-upload`) → `confirm` 흐름을 지원한다.
 6. 작업 단위는 `tickets` 한 테이블이며 `type`이 `task` | `milestone`이다. 마일스톤은 동일 CRUD 규칙을 따른다. 협업을 위해 `assignee_id`, `due_at`, `priority`, 동시성 제어를 위한 `version`을 필수 메타데이터로 관리한다.
 7. 티켓 삭제(`DELETE /api/tickets/:id`)는 데이터 유실 방지를 위해 **작성자(`created_by`) 본인 또는 프로젝트 `owner`만** 허용한다. 일반 멤버는 삭제 불가.
@@ -18,7 +18,7 @@ sw-factory(Auth, Clients, Projects, Tickets/Milestones, Comments, Files)를 Clou
 10. **범위 밖(Exclude):** LDAP/OIDC, Hyperdrive, timesheets, calendar, notifications(**제품 SPA·API 인앱 알림**; 내부망 gateway의 HITL 메일 ops는 예외 — [agent/gateway](agent/gateway/)), canvas/ideas/wiki/goals(**제품 SPA·API 도메인**; 에이전트 **org-wiki** git/`ORG_WIKI_URL`·km은 [deploy/personas](deploy/personas/)로 유지), plugins, 전역 settings 키-값, access_tokens(PAT/`x-api-key`), 계정별 CRUD 매트릭스(전역 permission scheme). 인증은 세션 쿠키만.
 11. **Agent wake = pull:** Worker는 내부망 agent로 HTTP push하지 않는다. Worker 경유 wake는 D1 `agent_event_log` append뿐이며, 내부망 **[agent/gateway](agent/gateway/)** 가 outbound로 tail한다. 출처: (a) 티켓/코멘트 도메인 mutate, (b) 온디맨드 `POST /api/agent/prompts` → `manual_prompt`. 브라우저·외부는 **Worker HTTP만** 호출한다(#1). gateway 로컬 `schedules[]`·기동 catch-up은 내부망 전용(Worker push 아님).
 12. **gateway vs cursor:** gateway는 이벤트→prompt **배달만**(라우팅·self-echo·debounce·retry). **[agent/cursor](agent/cursor/)** 는 localhost runner + **factory-mcp**로 티켓을 읽고 작업한다. gateway는 MCP/티켓 mutate를 하지 않는다.
-13. **Space partition당 gateway+cursor 1세트:** `agents.yaml` `settings.client_ids`로 Space(client)를 **배타** 배정한다(겹침·커버리지는 운영 계약; Worker lease 없음). 생략/빈 배열은 전 Space(legacy single-GW). 인스턴스마다 별 PVC·별 `GATEWAY_SESSION_COOKIE`·별 checkpoint(`acked_id`). 한 인스턴스 안에서는 cursor parent(SDK 미로드) + **공유 SDK worker pool**; `ticket_id` 뮤텍스. persona는 `max_active_per_persona`까지 서로 다른 티켓을 동시에 처리한다(기본 1). prompt는 **202** 비차단. gateway `acked_id`는 accept 또는 409 `busy`/`skipped_mutex`를 retry에 보관한 뒤 전진한다. 5xx·네트워크 실패는 ack를 멈춘다.
+13. **Space partition당 gateway+cursor 1세트:** 부트스트랩은 env **`FACTORY_BASE_URL` + `CLIENT_NAMES`(Space `clients.name`, UNIQUE) + `GATEWAY_SESSION_COOKIE`** 다. gateway는 이름으로 Space UUID를 resolve한 뒤 events/flow-gates에 `client_ids`로 넘긴다(파일에 UUID 고정 금지). 런타임 agents 정본은 손편집 `agents.yaml`이 아니라 **Space/Project People·settings 합성** — `GET /api/agent/runtime-config`가 AgentsFile 동등 JSON을 생성한다. `CLIENT_NAMES` 생략/빈 값은 전 Space(legacy single-GW). 겹침·커버리지는 운영 계약(Worker lease 없음). 인스턴스마다 별 PVC·별 세션 쿠키·별 checkpoint(`acked_id`). 한 인스턴스 안에서는 cursor parent(SDK 미로드) + **공유 SDK worker pool**; `ticket_id` 뮤텍스. persona는 `max_active_per_persona`까지 서로 다른 티켓을 동시에 처리한다(기본 1). prompt는 **202** 비차단. gateway `acked_id`는 accept 또는 409 `busy`/`skipped_mutex`를 retry에 보관한 뒤 전진한다. 5xx·네트워크 실패는 ack를 멈춘다.
 14. **PVC:** 인스턴스당 볼륨 **1개**(`/data`). 작업 상태는 **경로 격리** — `gateway/` vs `workspaces/{persona}/`(MEMORY·chats·git·세션 쿠키 비공유). persona별 PVC N개는 후순위.
 15. **플랫폼 admin · 가입 · 탈퇴:** `users.is_admin`. 시드 admin은 `ADMIN_EMAIL`+`ADMIN_PASSWORD`(없으면 만들지 않음). 마지막 admin은 강등·자기 soft-delete 할 수 없다. **공개 가입**(`POST /api/auth/register`)은 이메일 도메인이 어떤 Space의 `client_email_domains`에 등록된 경우에만 허용되고, 메일 인증(`email_verified_at`) 전에는 세션·로그인을 주지 않는다. 인증 성공 시 도메인이 일치하는 Space에 `member`로 자동 합류한다. **탈퇴**는 `users.deleted_at` soft-delete(세션 전량 삭제·login/`me` 거부); membership·작성 콘텐츠는 유지하고 TTL hard-purge는 하지 않는다. soft-deleted 이메일은 unverified와 같이 register로 같은 `users.id`를 재사용하고, verify 시 `deleted_at`을 비워 재활성한다. People 초대(`email`/`user_id`)는 기존과 같다. Ticket/Comment CRUD는 Space/Project `owner`|`member`(및 작성자 삭제 가드)로만 결정한다.
 16. **Ticket body format:** `tickets.description`과 `comments.body`는 **Markdown(GFM) 정본**이다. Agent·사람은 MD로 쓰고, SPA는 sanitize 후 렌더한다. `format` 컬럼은 두지 않는다. raw HTML은 계약상 보장하지 않으며, 표시 경로에서만 allowlist sanitize한다.
@@ -69,10 +69,15 @@ created_at TEXT NOT NULL
 
 -- clients (고객사/조직)
 id TEXT PRIMARY KEY,
-name TEXT NOT NULL,
+name TEXT NOT NULL COLLATE NOCASE UNIQUE,  -- gateway CLIENT_NAMES resolve
 description TEXT NOT NULL DEFAULT '',
 created_by TEXT NOT NULL REFERENCES users(id),
 created_at TEXT NOT NULL
+
+-- client_agent_settings (Space agent runtime; 1:1)
+client_id TEXT PRIMARY KEY REFERENCES clients(id) ON DELETE CASCADE,
+runtime_json TEXT NOT NULL DEFAULT '{}',   -- pool/debounce/prompts/success_checks
+schedules_json TEXT NOT NULL DEFAULT '[]'  -- AgentsFile settings.schedules[]
 
 -- client_email_domains (Space별 가입 허용 도메인; host만, 소문자)
 client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
@@ -90,6 +95,8 @@ id TEXT PRIMARY KEY,
 client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
 name TEXT NOT NULL,
 description TEXT NOT NULL DEFAULT '',
+git_repo_url TEXT,              -- optional; agent repos[] catalog
+repo_id TEXT,                   -- optional slug; default = sanitized project name
 created_by TEXT NOT NULL REFERENCES users(id),
 created_at TEXT NOT NULL
 
@@ -98,6 +105,7 @@ project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
 user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
 lane TEXT CHECK (lane IS NULL OR lane IN ('pm', 'ta', 'qa', 'aa', 'km', 'developer', 'mm')),
+agent_type TEXT NOT NULL DEFAULT 'human' CHECK (agent_type IN ('human', 'sessions')),
 PRIMARY KEY (project_id, user_id)
 
 -- project_statuses (프로젝트별 칸반 컬럼; 생성 시 기본 9개 시드)
@@ -237,9 +245,10 @@ CHECK (successor_id != blocker_id)
 | Method | Path | 비고 |
 | --- | --- | --- |
 | GET | `/api/clients` | 내가 멤버인 목록. `created_at DESC, id DESC` |
-| POST | `/api/clients` | `{ name, description? }` — **플랫폼 admin만**; 생성자 = owner |
+| POST | `/api/clients` | `{ name, description? }` — **플랫폼 admin만**; 생성자 = owner. `name` UNIQUE(NOCASE); 충돌 → `409 name_taken` |
+| GET | `/api/clients/by-name/:name` | 멤버만; `{ client }` — gateway `CLIENT_NAMES` resolve |
 | GET | `/api/clients/:id` | 멤버만 |
-| PATCH | `/api/clients/:id` | 멤버 |
+| PATCH | `/api/clients/:id` | 멤버; `name` 변경 시 UNIQUE·`409 name_taken` |
 | DELETE | `/api/clients/:id` | owner만 (소속 projects CASCADE) |
 | GET | `/api/clients/:id/projects` | 해당 client 소속이면서 내가 project 멤버인 목록. `created_at DESC, id DESC` |
 | GET | `/api/clients/:id/members` | 소속 멤버 목록 (`owner`, `member`) |
@@ -247,19 +256,21 @@ CHECK (successor_id != blocker_id)
 | DELETE | `/api/clients/:id/members/:userId` | owner만 멤버 제거 (단, 마지막 owner 제거 불가) |
 | GET | `/api/clients/:id/email-domains` | 멤버; `{ domains: string[] }` |
 | PUT | `/api/clients/:id/email-domains` | `{ domains: string[] }` — **owner만**, 전체 치환(소문자 host·중복 제거; `@`·공백 거부 → 400) |
+| GET | `/api/clients/:id/agent-settings` | 멤버; `{ runtime, schedules }` — Space agent runtime |
+| PUT | `/api/clients/:id/agent-settings` | `{ runtime?, schedules? }` — **owner만**; 부분 갱신 허용 |
 
 ### Projects
 
 | Method | Path | 비고 |
 | --- | --- | --- |
 | GET | `/api/projects` | 내가 멤버인 목록; query `client_id` 선택. `created_at DESC, id DESC` |
-| POST | `/api/projects` | `{ name, description?, client_id }` — client 멤버여야 함; 생성자 = project owner |
-| GET | `/api/projects/:id` | 멤버만 (`client_id` 포함) |
-| PATCH | `/api/projects/:id` | 멤버; `client_id` 변경 시 대상 client 멤버여야 함 |
+| POST | `/api/projects` | `{ name, description?, client_id, git_repo_url?, repo_id? }` — client 멤버여야 함; 생성자 = project owner |
+| GET | `/api/projects/:id` | 멤버만 (`client_id`, `git_repo_url`, `repo_id` 포함) |
+| PATCH | `/api/projects/:id` | 멤버; `client_id` 변경 시 대상 client 멤버여야 함; `git_repo_url`/`repo_id` 갱신 |
 | DELETE | `/api/projects/:id` | owner만 |
-| GET | `/api/projects/:id/members` | 소속 프로젝트 멤버 목록 (`role`, `lane`) |
-| POST | `/api/projects/:id/members` | `{ user_id?, email?, role, lane? }` — project owner만 추가 (client 멤버여야 함). `user_id` 또는 `email` |
-| PATCH | `/api/projects/:id/members/:userId` | `{ role?, lane? }` — project owner만; 마지막 owner 강등 불가 |
+| GET | `/api/projects/:id/members` | 소속 프로젝트 멤버 목록 (`role`, `lane`, `agent_type`) |
+| POST | `/api/projects/:id/members` | `{ user_id?, email?, role, lane?, agent_type? }` — project owner만 추가 (client 멤버여야 함). `user_id` 또는 `email`; `agent_type` 기본 `human` |
+| PATCH | `/api/projects/:id/members/:userId` | `{ role?, lane?, agent_type? }` — project owner만; 마지막 owner 강등 불가 |
 | DELETE | `/api/projects/:id/members/:userId` | project owner만 멤버 제거 (마지막 owner 제거 불가) |
 | GET | `/api/projects/:id/statuses` | 멤버; `{ statuses: [{ key, label, category, sort_order }] }` 정렬순 |
 | PUT | `/api/projects/:id/statuses` | **owner**; `{ statuses, migrate? }` 전체 교체. `category=backlog`·`done` 각 ≥1. 사라진 key에 티켓이 있으면 `migrate[oldKey]=newKey` 필수 |
@@ -305,6 +316,7 @@ CHECK (successor_id != blocker_id)
 | --- | --- | --- |
 | GET | `/api/agent/events` | query `after_id`, `limit`(기본 100, 최대 500), optional `client_ids`(콤마 또는 반복). **세션 인증 필수**(gateway 전용 시스템 유저로 로그인). `client_ids`가 있으면 **서버측** `WHERE client_id IN (…) AND keyset` — 클라이언트 필터 금지. 없으면 전 outbox(legacy). 응답 `{ events }` — 각 항목에 `client_id`, `payload`(JSON 객체). Worker→agent push 없음. |
 | GET | `/api/agent/flow-gates` | 세션 필수. query optional `client_ids`. `{ in_progress, flow_active }` — 티켓 status EXISTS (`in_progress`; dual-loop 활성 컬럼). `client_ids`가 있으면 해당 Space `projects`로 스코프; 없으면 공장 전역(legacy). gateway 스케줄 게이트 전용. |
+| GET | `/api/agent/runtime-config` | 세션 필수. query `client_names`(콤마/반복, 필수 1+). 멤버인 Space만. People(`lane`·`agent_type`)·Project `git_repo_url`/`repo_id`·`client_agent_settings`를 **AgentsFile 동등** `{ factory_base_url, settings, prompts, repos, agents }`로 합성. `settings.client_ids` = resolve된 UUID. Worker→agent push 없음. |
 | POST | `/api/agent/prompts` | body `{ project_id, target, prompt, ticket_id? }`. **세션 쿠키** 필수. 호출자와 `target` 해석 유저 **모두** 해당 `project_members`. `target`은 `users.name` 우선(대소문자 무시 exact) 또는 `users.id` UUID. `ticket_id`가 있으면 그 티켓은 `project_id` 소속이어야 한다. 성공 시 `agent_event_log`에 `event_type=manual_prompt`·`client_id`=`projects.client_id` 동기 append 후 `{ id, at }` (event 행). Worker→agent push 없음. |
 | POST | `/api/agent/hitl-mail` | body `{ to, subject, text, from? }`. **세션 쿠키** 필수(gateway). Worker `HITL_EMAIL`로 HITL 메일 발송(gateway가 human persona `email`을 `to`로 넣음; agent 제외). `from` 기본 `HITL_MAIL_FROM` 또는 `hitl@didim.app`. 바인딩 미설정 시 `503 email_binding_unavailable`. |
 

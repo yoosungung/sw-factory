@@ -3,6 +3,10 @@ import type { AppVariables, Env } from "../env";
 import { appendAgentEvent } from "../lib/agent-events";
 import { nowIso } from "../lib/crypto";
 import { mailFrom, sendPlainEmail } from "../lib/mail";
+import {
+  clientNamesFromRequest,
+  composeRuntimeConfig,
+} from "../lib/runtime-config";
 import { requireAuth, requireProjectMember } from "../middleware/auth";
 
 type AgentEventRow = {
@@ -90,6 +94,19 @@ async function resolveTargetUserId(
 export const agentRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
 agentRoutes.use("/*", requireAuth);
+
+agentRoutes.get("/runtime-config", async (c) => {
+  const user = c.get("user");
+  const clientNames = clientNamesFromRequest(c);
+  const composed = await composeRuntimeConfig(c.env.DB, c.env, {
+    userId: user.id,
+    clientNames,
+  });
+  if (!composed.ok) {
+    return c.json({ error: composed.error }, composed.status);
+  }
+  return c.json(composed.config);
+});
 
 agentRoutes.get("/events", async (c) => {
   const afterId = c.req.query("after_id")?.trim() || null;

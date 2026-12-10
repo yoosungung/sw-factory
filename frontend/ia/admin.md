@@ -57,7 +57,8 @@ Space/사이트 관리 축소.
 | POST | `/api/clients/:id/members` `{ user_id?, email?, role }` |
 | DELETE | `/api/clients/:id/members/:userId` |
 
-owner만 멤버 추가/제거 가능. 마지막 owner는 제거할 수 없음. 대상은 이미 가입된 `users` 행이어야 한다.
+owner만 멤버 추가/제거 가능. 마지막 owner는 제거할 수 없음. 대상은 이미 가입된 `users` 행이어야 한다.  
+Agent persona/`agent_type`은 **Project People**에서 설정한다(Space People은 멤버십만).
 
 ### 3.3 Email domains — `.../email-domains`
 
@@ -65,7 +66,13 @@ owner만 멤버 추가/제거 가능. 마지막 owner는 제거할 수 없음. �
 **Behavior:** 등록된 도메인으로 공개 가입·메일 인증 후 이 Space에 `member` 자동 합류.  
 **API:** `GET/PUT /api/clients/:id/email-domains`.
 
-### 3.4 Danger zone — `.../danger`
+### 3.4 Agent runtime — `.../agent-runtime`
+
+**Layout:** pool/debounce 요약, prompts(접힌 기본), schedules 목록(cron·agents·prompt). owner만 저장. 본문 max-width **720px**.  
+**Behavior:** gateway `GET /api/agent/runtime-config` 합성 입력. 손편집 `agents.yaml` 대체.  
+**API:** `GET/PUT /api/clients/:id/agent-settings` `{ runtime, schedules }`.
+
+### 3.5 Danger zone — `.../danger`
 
 **Layout:** 삭제 확인(이름 재입력).  
 **API:** `DELETE /api/clients/:id` (CASCADE projects). owner only.
@@ -78,20 +85,20 @@ Project settings (Details / People).
 
 ### 4.1 Details — `.../details`
 
-**Layout:** name, description, parent Space(client) 표시·변경(대상 Space 멤버십 필요). 본문(`.settings-form`) max-width **720px**.  
-**API:** `GET/PATCH /api/projects/:id`.
+**Layout:** name, description, parent Space(client) 표시·변경(대상 Space 멤버십 필요), optional **git_repo_url** / **repo_id**(agent catalog). 본문(`.settings-form`) max-width **720px**.  
+**API:** `GET/PATCH /api/projects/:id` (`git_repo_url`, `repo_id`).
 
 ### 4.2 People — `.../people`
 
-Space People와 동일 UX + **Lane** 컬럼(프로젝트만). 초대는 해당 Space 멤버만(이메일/`user_id`).  
-**Access** = `owner`\|`member`(권한). **Lane** = 배정용 `pm`\|`ta`\|`qa`\|`aa`\|`km`\|`developer`\|`mm`\|비움.  
+Space People와 동일 UX + **Lane** + **Agent type** 컬럼(프로젝트만). 초대는 해당 Space 멤버만(이메일/`user_id`).  
+**Access** = `owner`\|`member`(권한). **Lane** = 배정용 `pm`\|`ta`\|`qa`\|`aa`\|`km`\|`developer`\|`mm`\|비움. **Agent type** = `human`(기본)\|`sessions`(cursor wake).  
 **API(ARCHITECTURE §4 / M6·M9):**
 
 | Method | Path | 비고 |
 | --- | --- | --- |
-| GET | `/api/projects/:id/members` | `role`, `lane` |
-| POST | `/api/projects/:id/members` | `{ user_id?, email?, role, lane? }` (project owner만; 해당 client 멤버여야 함) |
-| PATCH | `/api/projects/:id/members/:userId` | `{ role?, lane? }` (project owner만) |
+| GET | `/api/projects/:id/members` | `role`, `lane`, `agent_type` |
+| POST | `/api/projects/:id/members` | `{ user_id?, email?, role, lane?, agent_type? }` (project owner만; 해당 client 멤버여야 함) |
+| PATCH | `/api/projects/:id/members/:userId` | `{ role?, lane?, agent_type? }` (project owner만) |
 | DELETE | `/api/projects/:id/members/:userId` | project owner만 (마지막 owner 보호) |
 
 생성 시 creator=owner는 현 계약 유지. 초대 사용자는 해당 Space(Client) 멤버여야 함(ARCHITECTURE §1.4).  
@@ -140,6 +147,7 @@ Space settings:
 Details
 People
 Email domains
+Agent runtime   ← schedules / pool / prompts (owner)
 ───
 Danger zone
 ```
@@ -147,8 +155,8 @@ Danger zone
 Project settings:
 
 ```
-Details
-People
+Details          ← + git_repo_url / repo_id
+People           ← + agent_type (human|sessions)
 Board
 ───
 Danger zone

@@ -5,14 +5,9 @@ set -euo pipefail
 DATA_DIR="${DATA_DIR:-/data}"
 AGENTS_YAML="${AGENTS_YAML:-/config/agents.yaml}"
 FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.didim.app}"
+CLIENT_NAMES="${CLIENT_NAMES:-}"
 PERSONA_SEED_DIR="${PERSONA_SEED_DIR:-/opt/persona-seed}"
-CURSOR_ARGS=(--config "$AGENTS_YAML" --data-dir "$DATA_DIR")
 GATEWAY_DATA_DIR="${GATEWAY_DATA_DIR:-$DATA_DIR/gateway}"
-
-if [[ ! -f "$AGENTS_YAML" ]]; then
-  echo "missing agents.yaml: $AGENTS_YAML" >&2
-  exit 1
-fi
 
 if [[ -z "${GATEWAY_SESSION_COOKIE:-}${FACTORY_SESSION_COOKIE:-}" ]]; then
   echo "Set GATEWAY_SESSION_COOKIE (lt_session=…)" >&2
@@ -23,8 +18,30 @@ mkdir -p "$DATA_DIR/gateway" "$DATA_DIR/workspaces" "$DATA_DIR/shared/tool-cache
 
 export FACTORY_BASE_URL
 export DATA_DIR
-export AGENTS_YAML
+export CLIENT_NAMES
 export PERSONA_SEED_DIR
+
+# A15: pull People/settings → materialize yaml for seed/ensure; CLIs use CLIENT_NAMES when set.
+if [[ -n "$CLIENT_NAMES" ]]; then
+  MATERIALIZED="${DATA_DIR}/agents.runtime.yaml"
+  echo "{\"msg\":\"runtime_config_import\",\"client_names\":\"$CLIENT_NAMES\"}"
+  FACTORY_BASE_URL="$FACTORY_BASE_URL" CLIENT_NAMES="$CLIENT_NAMES" \
+    GATEWAY_SESSION_COOKIE="${GATEWAY_SESSION_COOKIE:-$FACTORY_SESSION_COOKIE}" \
+    npx tsx scripts/import-runtime-config.ts --out "$MATERIALIZED"
+  AGENTS_YAML="$MATERIALIZED"
+fi
+
+if [[ ! -f "$AGENTS_YAML" ]]; then
+  echo "missing agents.yaml: $AGENTS_YAML (set CLIENT_NAMES or mount config)" >&2
+  exit 1
+fi
+
+export AGENTS_YAML
+
+CURSOR_ARGS=(--data-dir "$DATA_DIR")
+if [[ -z "$CLIENT_NAMES" ]]; then
+  CURSOR_ARGS=(--config "$AGENTS_YAML" "${CURSOR_ARGS[@]}")
+fi
 
 pids=()
 
@@ -82,7 +99,10 @@ pids+=($!)
 sleep 1
 
 NATIVE_BIN="${GATEWAY_NATIVE_BIN:-/app/bin/sw-factory-gateway}"
-GW_ARGS=(--config "$AGENTS_YAML" --data-dir "$GATEWAY_DATA_DIR")
+GW_ARGS=(--data-dir "$GATEWAY_DATA_DIR")
+if [[ -z "$CLIENT_NAMES" ]]; then
+  GW_ARGS=(--config "$AGENTS_YAML" "${GW_ARGS[@]}")
+fi
 if [[ -x "$NATIVE_BIN" ]]; then
   echo "{\"msg\":\"gateway_start_mode\",\"mode\":\"native\",\"bin\":\"$NATIVE_BIN\"}"
   "$NATIVE_BIN" "${GW_ARGS[@]}" &

@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { client, type Client, type Member, type MemberLane, type Project, type ProjectStatus, type StatusCategory, type User } from "../api";
+import {
+  client,
+  type AgentSchedule,
+  type AgentType,
+  type Client,
+  type Member,
+  type MemberLane,
+  type Project,
+  type ProjectStatus,
+  type StatusCategory,
+  type User,
+} from "../api";
 import { initials } from "../components/issue/IssuePanel";
 import { UserSearchField, type UserHit } from "../components/UserSearchField";
 
@@ -40,6 +51,7 @@ function PeopleTable({
   currentUserId,
   onRole,
   onLane,
+  onAgentType,
   onRemove,
   addSlot,
 }: {
@@ -48,21 +60,29 @@ function PeopleTable({
   currentUserId: string;
   onRole: (userId: string, role: "owner" | "member") => void;
   onLane?: (userId: string, lane: MemberLane | null) => void;
+  onAgentType?: (userId: string, agentType: AgentType) => void;
   onRemove: (userId: string) => void;
   addSlot: React.ReactNode;
 }) {
   const showLane = Boolean(onLane);
+  const showAgent = Boolean(onAgentType);
+  const rowClass = showAgent
+    ? " people-with-lane-agent"
+    : showLane
+      ? " people-with-lane"
+      : "";
   return (
     <div className="content-panel tableish">
-      <div className={`list-row head${showLane ? " people-with-lane" : ""}`}>
+      <div className={`list-row head${rowClass}`}>
         <span>Name</span>
         <span>Email</span>
         <span>Access</span>
         {showLane && <span>Lane</span>}
+        {showAgent && <span>Agent</span>}
         <span></span>
       </div>
       {members.map((m) => (
-        <div key={m.user_id} className={`list-row${showLane ? " people-with-lane" : ""}`}>
+        <div key={m.user_id} className={`list-row${rowClass}`}>
           <span className="name-cell">
             <span className="avatar sm">{initials(m.name)}</span>
             {m.name}
@@ -108,6 +128,24 @@ function PeopleTable({
               )}
             </span>
           )}
+          {showAgent && (
+            <span>
+              {isOwner ? (
+                <select
+                  aria-label={`Agent type for ${m.name}`}
+                  value={m.agent_type ?? "human"}
+                  onChange={(e) =>
+                    onAgentType?.(m.user_id, e.target.value as AgentType)
+                  }
+                >
+                  <option value="human">human</option>
+                  <option value="sessions">sessions</option>
+                </select>
+              ) : (
+                m.agent_type ?? "human"
+              )}
+            </span>
+          )}
           <span>
             {isOwner && (
               <button type="button" className="btn-subtle sm" onClick={() => onRemove(m.user_id)}>
@@ -149,18 +187,29 @@ export function ClientSettingsPage({
   const [msg, setMsg] = useState("");
   const [emailDomains, setEmailDomains] = useState<string[]>([]);
   const [domainDraft, setDomainDraft] = useState("");
+  const [agentRuntime, setAgentRuntime] = useState<Record<string, unknown>>({});
+  const [agentSchedules, setAgentSchedules] = useState<AgentSchedule[]>([]);
+  const [schedulesText, setSchedulesText] = useState("[]");
+  const [pollIntervalMs, setPollIntervalMs] = useState("3000");
+  const [poolSize, setPoolSize] = useState("4");
 
   async function reload() {
-    const [c, m, d] = await Promise.all([
+    const [c, m, d, ag] = await Promise.all([
       client.getClient(id),
       client.clientMembers(id),
       client.clientEmailDomains(id),
+      client.clientAgentSettings(id),
     ]);
     setOrg(c.client);
     setName(c.client.name);
     setDescription(c.client.description);
     setMembers(m.members);
     setEmailDomains(d.domains);
+    setAgentRuntime(ag.runtime ?? {});
+    setAgentSchedules(ag.schedules ?? []);
+    setSchedulesText(JSON.stringify(ag.schedules ?? [], null, 2));
+    setPollIntervalMs(String(ag.runtime?.poll_interval_ms ?? 3000));
+    setPoolSize(String(ag.runtime?.pool_size ?? 4));
   }
 
   useEffect(() => {
@@ -174,7 +223,7 @@ export function ClientSettingsPage({
   const isOwner = org.role === "owner";
   const base = `/clients/${id}/settings`;
 
-  if (section === "danger" && !isOwner) {
+  if ((section === "danger" || section === "agent-runtime") && !isOwner) {
     return <Navigate to={`${base}/details`} replace />;
   }
 
@@ -195,6 +244,7 @@ export function ClientSettingsPage({
               { path: "details", label: "Details" },
               { path: "people", label: "People" },
               { path: "email-domains", label: "Email domains" },
+              { path: "agent-runtime", label: "Agent runtime", ownerOnly: true },
               { path: "danger", label: "Danger zone", ownerOnly: true },
             ]}
           />
@@ -226,6 +276,69 @@ export function ClientSettingsPage({
                 Description
                 <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
               </label>
+              <button className="btn-primary" type="submit">
+                Save
+              </button>
+            </form>
+          )}
+
+          {section === "agent-runtime" && isOwner && (
+            <form
+              className="settings-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                let schedules: AgentSchedule[];
+                try {
+                  const parsed = JSON.parse(schedulesText) as unknown;
+                  if (!Array.isArray(parsed)) throw new Error("schedules must be an array");
+                  schedules = parsed as AgentSchedule[];
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "invalid schedules JSON");
+                  return;
+                }
+                const runtime = {
+                  ...agentRuntime,
+                  poll_interval_ms: Number(pollIntervalMs) || 3000,
+                  pool_size: Number(poolSize) || 4,
+                };
+                void client
+                  .putClientAgentSettings(id, { runtime, schedules })
+                  .then((r) => {
+                    setAgentRuntime(r.runtime);
+                    setAgentSchedules(r.schedules);
+                    setSchedulesText(JSON.stringify(r.schedules, null, 2));
+                    setMsg("Saved");
+                  })
+                  .catch((err) => setError(err instanceof Error ? err.message : "error"));
+              }}
+            >
+              <h1>Agent runtime</h1>
+              <p className="muted">
+                Gateway loads this via runtime-config (CLIENT_NAMES). Project People lane + agent
+                type and project git URL feed agents/repos.
+              </p>
+              <label>
+                poll_interval_ms
+                <input
+                  value={pollIntervalMs}
+                  onChange={(e) => setPollIntervalMs(e.target.value)}
+                />
+              </label>
+              <label>
+                pool_size
+                <input value={poolSize} onChange={(e) => setPoolSize(e.target.value)} />
+              </label>
+              <label>
+                schedules (JSON)
+                <textarea
+                  rows={12}
+                  value={schedulesText}
+                  onChange={(e) => setSchedulesText(e.target.value)}
+                />
+              </label>
+              {agentSchedules.length > 0 && (
+                <p className="muted">{agentSchedules.length} schedule(s) loaded.</p>
+              )}
               <button className="btn-primary" type="submit">
                 Save
               </button>
@@ -411,9 +524,12 @@ export function ProjectSettingsPage({
   const [clientMembers, setClientMembers] = useState<Member[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [gitRepoUrl, setGitRepoUrl] = useState("");
+  const [repoId, setRepoId] = useState("");
   const [inviteUserId, setInviteUserId] = useState("");
   const [inviteRole, setInviteRole] = useState<"owner" | "member">("member");
   const [inviteLane, setInviteLane] = useState<MemberLane | "">("");
+  const [inviteAgentType, setInviteAgentType] = useState<AgentType>("human");
   const [confirmName, setConfirmName] = useState("");
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
@@ -427,6 +543,8 @@ export function ProjectSettingsPage({
     setProject(p.project);
     setName(p.project.name);
     setDescription(p.project.description);
+    setGitRepoUrl(p.project.git_repo_url ?? "");
+    setRepoId(p.project.repo_id ?? "");
     const [m, c, cm, st] = await Promise.all([
       client.projectMembers(id),
       client.getClient(p.project.client_id),
@@ -489,9 +607,16 @@ export function ProjectSettingsPage({
               onSubmit={(e) => {
                 e.preventDefault();
                 void client
-                  .patchProject(id, { name, description })
+                  .patchProject(id, {
+                    name,
+                    description,
+                    git_repo_url: gitRepoUrl.trim() || null,
+                    repo_id: repoId.trim() || null,
+                  })
                   .then((r) => {
                     setProject({ ...project, ...r.project });
+                    setGitRepoUrl(r.project.git_repo_url ?? "");
+                    setRepoId(r.project.repo_id ?? "");
                     setMsg("Saved");
                   })
                   .catch((err) => setError(err instanceof Error ? err.message : "error"));
@@ -510,6 +635,22 @@ export function ProjectSettingsPage({
                 Space
                 <input value={org?.name ?? ""} disabled />
               </label>
+              <label>
+                Git repo URL
+                <input
+                  value={gitRepoUrl}
+                  onChange={(e) => setGitRepoUrl(e.target.value)}
+                  placeholder="https://github.com/org/repo.git"
+                />
+              </label>
+              <label>
+                Repo id
+                <input
+                  value={repoId}
+                  onChange={(e) => setRepoId(e.target.value)}
+                  placeholder="optional catalog id"
+                />
+              </label>
               <button className="btn-primary" type="submit">
                 Save
               </button>
@@ -520,7 +661,8 @@ export function ProjectSettingsPage({
             <>
               <h1>People</h1>
               <p className="muted pad">
-                Access is owner/member permission. Lane is who PM assigns work to (developer, ta, …).
+                Access is owner/member permission. Lane is who PM assigns work to. Agent type
+                sessions wakes cursor for that persona.
               </p>
               <PeopleTable
                 members={members}
@@ -538,6 +680,12 @@ export function ProjectSettingsPage({
                     .then(() => reload())
                     .catch((err) => setError(err instanceof Error ? err.message : "error"))
                 }
+                onAgentType={(userId, agentType) =>
+                  void client
+                    .patchProjectMember(id, userId, { agent_type: agentType })
+                    .then(() => reload())
+                    .catch((err) => setError(err instanceof Error ? err.message : "error"))
+                }
                 onRemove={(userId) =>
                   void client
                     .removeProjectMember(id, userId)
@@ -546,7 +694,7 @@ export function ProjectSettingsPage({
                 }
                 addSlot={
                   <form
-                    className="list-row people-with-lane"
+                    className="list-row people-with-lane-agent"
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (!inviteUserId) return;
@@ -555,10 +703,12 @@ export function ProjectSettingsPage({
                           user_id: inviteUserId,
                           role: inviteRole,
                           lane: inviteLane === "" ? null : inviteLane,
+                          agent_type: inviteAgentType,
                         })
                         .then(() => {
                           setInviteUserId("");
                           setInviteLane("");
+                          setInviteAgentType("human");
                           return reload();
                         })
                         .catch((err) => setError(err instanceof Error ? err.message : "error"));
@@ -596,6 +746,14 @@ export function ProjectSettingsPage({
                           {lane}
                         </option>
                       ))}
+                    </select>
+                    <select
+                      aria-label="Invite agent type"
+                      value={inviteAgentType}
+                      onChange={(e) => setInviteAgentType(e.target.value as AgentType)}
+                    >
+                      <option value="human">human</option>
+                      <option value="sessions">sessions</option>
                     </select>
                     <button className="btn-primary" type="submit" disabled={!inviteUserId}>
                       Add people

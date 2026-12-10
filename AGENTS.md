@@ -17,13 +17,13 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `ROADMAP.md`                                          | 수행 계획(마일스톤·순서·미결정 항목)                               | 루트                                                                 |
 | `<comp>/DESIGN.md`                                    | 컴포넌트 *내부* 설계 + `## Commands` (빌드/실행/테스트)            | `backend/`, `frontend/`, `e2e/`, `agent/gateway/`, `agent/cursor/` |
 | `frontend/ia/`                                        | SPA **Prod IA** (메뉴·페이지·관리·디자인 시스템)                 | `frontend/ia/`                                                     |
-| `agent/shared/`                                       | agents.yaml 로드 등 gateway/cursor 공용                  | `agent/shared/`                                                    |
+| `agent/shared/`                                       | runtime-config/AgentsFile 로드 등 gateway/cursor 공용     | `agent/shared/`                                                    |
 | `agent/gateway/`                                      | 티켓 이벤트 → agent prompt **배달** (CursorBridge 이식)      | `agent/gateway/`                                                   |
 | `agent/cursor/`                                       | Cursor SDK runtime + MCP 작업 (agent-runner 이식)       | `agent/cursor/`                                                    |
-| `deploy/`                                             | Workers 런북 + 공유 `env.example`/`agents.yaml.example` | `deploy/`                                                          |
+| `deploy/`                                             | Workers 런북 + 공유 `env.example`(CLIENT_NAMES 등)       | `deploy/`                                                          |
 | `deploy/docs/`                                        | v1 참고: agent 작업흐름·schedules 운영 문서                    | `deploy/docs/`                                                     |
 | `deploy/docker/`                                      | agent Dockerfile·entrypoint·`build.sh`              | `deploy/docker/`                                                   |
-| `deploy/local/`                                       | 로컬 Docker 실행·작업용 `.env`/`agents.yaml`               | `deploy/local/`                                                    |
+| `deploy/local/`                                       | 로컬 Docker 실행·작업용 `.env`                              | `deploy/local/`                                                    |
 | `deploy/k8s/`                                         | agent k8s 매니페스트·`apply.sh` (`NS=sw-factory`)        | `deploy/k8s/`                                                      |
 | `deploy/personas/`                                    | persona MEMORY·skills·rules (`_default`+overlay)    | `deploy/personas/`                                                 |
 | `scripts/`                                            | native 로컬 스택 (`local:run`/`local:stop`/`local:run:remote-ticket`, Docker 아님) | `scripts/`                                                         |
@@ -55,7 +55,7 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 
 ## 3. Status
 
-M0–M12 · FE0–FE9 완료. Agent: A0–A11·A13–A14 완료 (A12 mm planned). UX: UX0–UX5 완료 ([frontend/ia/menus.md](frontend/ia/menus.md)).  
+M0–M12 · FE0–FE9 완료. Agent: A0–A11·A13–A15 완료 (A12 mm planned). UX: UX0–UX5 완료 ([frontend/ia/menus.md](frontend/ia/menus.md)).  
 로컬: `npm install` 후 `npm run local:run` (native) 또는 `npm run db:migrate:local && npm run dev`. 중지: `npm run local:stop`.  
 테스트: npm test · E2E: npm run test:e2e ([e2e/DESIGN.md](e2e/DESIGN.md)).  
 디버그: [.vscode/launch.json](.vscode/launch.json) — Run and Debug → **Debug All**.  

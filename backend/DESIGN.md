@@ -208,6 +208,7 @@ erDiagram
 | --- | --- |
 | `GET /api/agent/events` | `after_id`, `limit`, optional `client_ids`; 세션 필수; mutate append는 tickets/comments 경로 |
 | `GET /api/agent/flow-gates` | `{ in_progress, flow_active }` EXISTS; optional `client_ids` Space 스코프; 세션 필수 |
+| `GET /api/agent/runtime-config` | `client_names` → People/settings 합성 AgentsFile (A15) |
 | `POST /api/agent/prompts` | `{ project_id, target, prompt, ticket_id? }` → `manual_prompt` append(`client_id`); 호출자·target project member |
 | `POST /api/agent/hitl-mail` | `{ to, subject, text, from? }` → `HITL_EMAIL`(`send_email` 바인딩) 발송; 세션 필수 |
 
@@ -278,6 +279,7 @@ backend/src/
 | `version` 409 · `ticket_activities` | **구현됨** | M8 |
 | `agent_event_log` · `GET /api/agent/events` | **구현됨** | A1 |
 | `client_id` outbox · events/flow-gates `client_ids` | **구현됨** | A14 |
+| runtime-config · agent_type · project git · Space agent-settings | **구현됨** | A15 |
 | `POST /api/agent/prompts` → `manual_prompt` | **구현됨** | Option A |
 | `GET /api/agent/flow-gates` · comment PATCH | **구현됨** | A8–A9 |
 | 플랫폼 admin · Space 생성 가드 | **구현됨** | M9 |

@@ -100,10 +100,11 @@ async function register(name: string, opts: { admin?: boolean } = {}) {
   return { cookie, email, userId: user.id as string };
 }
 
-async function createClient(cookie: string, name = "Acme") {
+async function createClient(cookie: string, name?: string) {
+  const uniqueName = name ?? `Acme_${crypto.randomUUID().slice(0, 8)}`;
   const res = await request(
     "/api/clients",
-    { method: "POST", body: JSON.stringify({ name, description: "org" }) },
+    { method: "POST", body: JSON.stringify({ name: uniqueName, description: "org" }) },
     cookie,
   );
   expect(res.status).toBe(201);
@@ -2176,7 +2177,7 @@ describe("A9 milestone_id filter", () => {
 
 describe("ticket FS dependencies", () => {
   async function seedProject(cookie: string) {
-    const clientId = await createClient(cookie, "DepCo");
+    const clientId = await createClient(cookie);
     const proj = await request(
       "/api/projects",
       { method: "POST", body: JSON.stringify({ name: "DepProj", client_id: clientId }) },
@@ -2374,7 +2375,7 @@ describe("A8 flow-gates", () => {
 
 describe("POST /api/agent/prompts (manual_prompt)", () => {
   async function seedPromptProject(ownerCookie: string) {
-    const clientId = await createClient(ownerCookie, "PromptCo");
+    const clientId = await createClient(ownerCookie);
     const proj = await request(
       "/api/projects",
       { method: "POST", body: JSON.stringify({ name: "PromptProj", client_id: clientId }) },
@@ -2788,6 +2789,139 @@ describe("POST /api/agent/hitl-mail (Cloudflare send_email)", () => {
     expect(sent.status).toBe(200);
     expect(sent.json.ok).toBe(true);
     expect(typeof sent.json.message_id).toBe("string");
+  });
+});
+
+describe("A15 People/settings → runtime-config", () => {
+  it("enforces unique client name and resolves by-name", async () => {
+    const a = await register("NameOwner", { admin: true });
+    const b = await register("NameOther", { admin: true });
+    const spaceName = `UniqueSpace_${crypto.randomUUID().slice(0, 8)}`;
+    const first = await request(
+      "/api/clients",
+      { method: "POST", body: JSON.stringify({ name: spaceName }) },
+      a.cookie,
+    );
+    expect(first.status).toBe(201);
+    const clientId = (first.json.client as Json).id as string;
+
+    const dup = await request(
+      "/api/clients",
+      { method: "POST", body: JSON.stringify({ name: spaceName.toLowerCase() }) },
+      b.cookie,
+    );
+    expect(dup.status).toBe(409);
+    expect(dup.json.error).toBe("name_taken");
+
+    const byName = await request(
+      `/api/clients/by-name/${encodeURIComponent(spaceName)}`,
+      {},
+      a.cookie,
+    );
+    expect(byName.status).toBe(200);
+    expect((byName.json.client as Json).id).toBe(clientId);
+
+    const denied = await request(
+      `/api/clients/by-name/${encodeURIComponent(spaceName)}`,
+      {},
+      b.cookie,
+    );
+    expect(denied.status).toBe(403);
+  });
+
+  it("stores agent_type, project git, agent-settings and composes runtime-config", async () => {
+    const owner = await register("RtOwner", { admin: true });
+    const bot = await register("PmBot");
+    const spaceName = `RtSpace_${crypto.randomUUID().slice(0, 8)}`;
+    const clientId = await createClient(owner.cookie, spaceName);
+
+    await request(
+      `/api/clients/${clientId}/members`,
+      {
+        method: "POST",
+        body: JSON.stringify({ user_id: bot.userId, role: "member" }),
+      },
+      owner.cookie,
+    );
+
+    const proj = await request(
+      "/api/projects",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "App",
+          client_id: clientId,
+          git_repo_url: "https://github.com/example/app.git",
+          repo_id: "app",
+        }),
+      },
+      owner.cookie,
+    );
+    expect(proj.status).toBe(201);
+    const projectId = (proj.json.project as Json).id as string;
+    expect((proj.json.project as Json).git_repo_url).toBe(
+      "https://github.com/example/app.git",
+    );
+    expect((proj.json.project as Json).repo_id).toBe("app");
+
+    const addBot = await request(
+      `/api/projects/${projectId}/members`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          user_id: bot.userId,
+          role: "member",
+          lane: "pm",
+          agent_type: "sessions",
+        }),
+      },
+      owner.cookie,
+    );
+    expect(addBot.status).toBe(201);
+    expect((addBot.json.member as Json).agent_type).toBe("sessions");
+    expect((addBot.json.member as Json).lane).toBe("pm");
+
+    const settings = await request(
+      `/api/clients/${clientId}/agent-settings`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          runtime: { poll_interval_ms: 5000, pool_size: 2 },
+          schedules: [
+            {
+              id: "pm-check",
+              cron: "0 * * * *",
+              prompt: "checkpoint",
+              agents: ["pm"],
+            },
+          ],
+        }),
+      },
+      owner.cookie,
+    );
+    expect(settings.status).toBe(200);
+    expect((settings.json.runtime as Json).pool_size).toBe(2);
+    expect((settings.json.schedules as Json[]).length).toBe(1);
+
+    const composed = await request(
+      `/api/agent/runtime-config?client_names=${encodeURIComponent(spaceName)}`,
+      {},
+      owner.cookie,
+    );
+    expect(composed.status).toBe(200);
+    expect(composed.json.factory_base_url).toBeTruthy();
+    expect((composed.json.settings as Json).client_ids).toEqual([clientId]);
+    expect((composed.json.settings as Json).poll_interval_ms).toBe(5000);
+    expect((composed.json.schedules as Json[] | undefined) ?? (composed.json.settings as Json).schedules).toBeTruthy();
+    const schedules = (composed.json.settings as Json).schedules as Json[];
+    expect(schedules[0].id).toBe("pm-check");
+    const repos = composed.json.repos as Json[];
+    expect(repos.some((r) => r.id === "app")).toBe(true);
+    const agents = composed.json.agents as Json[];
+    const pm = agents.find((a) => a.user_id === bot.userId);
+    expect(pm?.type).toBe("sessions");
+    expect(pm?.persona).toBe("pm");
+    expect(pm?.primary_repo ?? (pm?.repo_ids as string[] | undefined)?.[0]).toBe("app");
   });
 });
 

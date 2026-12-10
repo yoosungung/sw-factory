@@ -31,23 +31,62 @@ clientRoutes.post("/clients", async (c) => {
   const name = body.name?.trim();
   if (!name) return c.json({ error: "invalid_input" }, 400);
 
+  const taken = await c.env.DB.prepare(
+    `SELECT id FROM clients WHERE LOWER(name) = LOWER(?) LIMIT 1`,
+  )
+    .bind(name)
+    .first();
+  if (taken) return c.json({ error: "name_taken" }, 409);
+
   const id = newId();
   const created_at = nowIso();
   const description = body.description?.trim() ?? "";
 
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      `INSERT INTO clients (id, name, description, created_by, created_at) VALUES (?, ?, ?, ?, ?)`,
-    ).bind(id, name, description, user.id, created_at),
-    c.env.DB.prepare(
-      `INSERT INTO client_members (client_id, user_id, role) VALUES (?, ?, 'owner')`,
-    ).bind(id, user.id),
-  ]);
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO clients (id, name, description, created_by, created_at) VALUES (?, ?, ?, ?, ?)`,
+      ).bind(id, name, description, user.id, created_at),
+      c.env.DB.prepare(
+        `INSERT INTO client_members (client_id, user_id, role) VALUES (?, ?, 'owner')`,
+      ).bind(id, user.id),
+      c.env.DB.prepare(
+        `INSERT INTO client_agent_settings (client_id, runtime_json, schedules_json) VALUES (?, '{}', '[]')`,
+      ).bind(id),
+    ]);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/UNIQUE|unique/i.test(msg)) return c.json({ error: "name_taken" }, 409);
+    throw err;
+  }
 
   return c.json(
     { client: { id, name, description, created_by: user.id, created_at, role: "owner" } },
     201,
   );
+});
+
+clientRoutes.get("/clients/by-name/:name", async (c) => {
+  const user = c.get("user");
+  const name = decodeURIComponent(c.req.param("name") ?? "").trim();
+  if (!name) return c.json({ error: "invalid_input" }, 400);
+
+  const client = await c.env.DB.prepare(
+    `SELECT id, name, description, created_by, created_at FROM clients WHERE LOWER(name) = LOWER(?) LIMIT 1`,
+  )
+    .bind(name)
+    .first<{
+      id: string;
+      name: string;
+      description: string;
+      created_by: string;
+      created_at: string;
+    }>();
+  if (!client) return c.json({ error: "not_found" }, 404);
+
+  const role = await getClientMembership(c.env.DB, client.id, user.id);
+  if (!role) return c.json({ error: "forbidden" }, 403);
+  return c.json({ client: { ...client, role } });
 });
 
 clientRoutes.get("/clients/:id", async (c) => {
@@ -89,9 +128,24 @@ clientRoutes.patch("/clients/:id", async (c) => {
   const description =
     body.description !== undefined ? body.description.trim() : client.description;
 
-  await c.env.DB.prepare(`UPDATE clients SET name = ?, description = ? WHERE id = ?`)
-    .bind(name, description, id)
-    .run();
+  if (name.toLowerCase() !== client.name.toLowerCase()) {
+    const taken = await c.env.DB.prepare(
+      `SELECT id FROM clients WHERE LOWER(name) = LOWER(?) AND id != ? LIMIT 1`,
+    )
+      .bind(name, id)
+      .first();
+    if (taken) return c.json({ error: "name_taken" }, 409);
+  }
+
+  try {
+    await c.env.DB.prepare(`UPDATE clients SET name = ?, description = ? WHERE id = ?`)
+      .bind(name, description, id)
+      .run();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/UNIQUE|unique/i.test(msg)) return c.json({ error: "name_taken" }, 409);
+    throw err;
+  }
 
   return c.json({ client: { ...client, name, description, role } });
 });
@@ -247,4 +301,97 @@ clientRoutes.put("/clients/:id/email-domains", async (c) => {
   await c.env.DB.batch(stmts);
 
   return c.json({ domains: normalized });
+});
+
+clientRoutes.get("/clients/:id/agent-settings", async (c) => {
+  const user = c.get("user");
+  const id = c.req.param("id");
+  const role = await getClientMembership(c.env.DB, id, user.id);
+  if (!role) return c.json({ error: "forbidden" }, 403);
+
+  const row = await c.env.DB.prepare(
+    `SELECT runtime_json, schedules_json FROM client_agent_settings WHERE client_id = ?`,
+  )
+    .bind(id)
+    .first<{ runtime_json: string; schedules_json: string }>();
+
+  let runtime: Record<string, unknown> = {};
+  let schedules: unknown[] = [];
+  if (row) {
+    try {
+      runtime = JSON.parse(row.runtime_json || "{}") as Record<string, unknown>;
+    } catch {
+      runtime = {};
+    }
+    try {
+      const s = JSON.parse(row.schedules_json || "[]");
+      schedules = Array.isArray(s) ? s : [];
+    } catch {
+      schedules = [];
+    }
+  }
+  return c.json({ runtime, schedules });
+});
+
+clientRoutes.put("/clients/:id/agent-settings", async (c) => {
+  const user = c.get("user");
+  const id = c.req.param("id");
+  const role = await getClientMembership(c.env.DB, id, user.id);
+  if (!role) return c.json({ error: "forbidden" }, 403);
+  if (role !== "owner") return c.json({ error: "forbidden" }, 403);
+
+  const body = await c.req.json<{ runtime?: unknown; schedules?: unknown }>();
+  const existing = await c.env.DB.prepare(
+    `SELECT runtime_json, schedules_json FROM client_agent_settings WHERE client_id = ?`,
+  )
+    .bind(id)
+    .first<{ runtime_json: string; schedules_json: string }>();
+
+  let runtime: Record<string, unknown> = {};
+  let schedules: unknown[] = [];
+  if (existing) {
+    try {
+      runtime = JSON.parse(existing.runtime_json || "{}") as Record<string, unknown>;
+    } catch {
+      runtime = {};
+    }
+    try {
+      const s = JSON.parse(existing.schedules_json || "[]");
+      schedules = Array.isArray(s) ? s : [];
+    } catch {
+      schedules = [];
+    }
+  }
+
+  if (body.runtime !== undefined) {
+    if (body.runtime === null || typeof body.runtime !== "object" || Array.isArray(body.runtime)) {
+      return c.json({ error: "invalid_input" }, 400);
+    }
+    runtime = body.runtime as Record<string, unknown>;
+  }
+  if (body.schedules !== undefined) {
+    if (!Array.isArray(body.schedules)) return c.json({ error: "invalid_input" }, 400);
+    for (const s of body.schedules) {
+      if (!s || typeof s !== "object") return c.json({ error: "invalid_input" }, 400);
+      const row = s as { id?: unknown; cron?: unknown; prompt?: unknown };
+      if (typeof row.id !== "string" || typeof row.cron !== "string" || typeof row.prompt !== "string") {
+        return c.json({ error: "invalid_input" }, 400);
+      }
+      const parts = row.cron.trim().split(/\s+/);
+      if (parts.length !== 5) return c.json({ error: "invalid_cron" }, 400);
+    }
+    schedules = body.schedules;
+  }
+
+  await c.env.DB.prepare(
+    `INSERT INTO client_agent_settings (client_id, runtime_json, schedules_json)
+     VALUES (?, ?, ?)
+     ON CONFLICT(client_id) DO UPDATE SET
+       runtime_json = excluded.runtime_json,
+       schedules_json = excluded.schedules_json`,
+  )
+    .bind(id, JSON.stringify(runtime), JSON.stringify(schedules))
+    .run();
+
+  return c.json({ runtime, schedules });
 });

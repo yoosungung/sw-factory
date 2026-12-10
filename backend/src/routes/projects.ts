@@ -30,10 +30,26 @@ function parseLane(
   return { ok: false };
 }
 
+const AGENT_TYPES = new Set(["human", "sessions"]);
+
+function parseAgentType(
+  raw: unknown,
+  opts: { required?: boolean } = {},
+): { ok: true; agent_type: "human" | "sessions" | undefined } | { ok: false } {
+  if (raw === undefined) {
+    if (opts.required) return { ok: false };
+    return { ok: true, agent_type: undefined };
+  }
+  if (typeof raw === "string" && AGENT_TYPES.has(raw)) {
+    return { ok: true, agent_type: raw as "human" | "sessions" };
+  }
+  return { ok: false };
+}
+
 async function fetchProjectMember(db: D1Database, projectId: string, userId: string) {
   return db
     .prepare(
-      `SELECT pm.user_id, pm.role, pm.lane, u.email, u.name
+      `SELECT pm.user_id, pm.role, pm.lane, pm.agent_type, u.email, u.name
        FROM project_members pm
        JOIN users u ON u.id = pm.user_id
        WHERE pm.project_id = ? AND pm.user_id = ?`,
@@ -71,6 +87,8 @@ projectRoutes.post("/projects", async (c) => {
     name?: string;
     description?: string;
     client_id?: string;
+    git_repo_url?: string | null;
+    repo_id?: string | null;
   }>();
   const name = body.name?.trim();
   const clientId = body.client_id?.trim();
@@ -82,12 +100,20 @@ projectRoutes.post("/projects", async (c) => {
   const id = newId();
   const created_at = nowIso();
   const description = body.description?.trim() ?? "";
+  const git_repo_url =
+    body.git_repo_url === undefined || body.git_repo_url === null
+      ? null
+      : body.git_repo_url.trim() || null;
+  const repo_id =
+    body.repo_id === undefined || body.repo_id === null
+      ? null
+      : body.repo_id.trim() || null;
 
   await c.env.DB.batch([
     c.env.DB.prepare(
-      `INSERT INTO projects (id, client_id, name, description, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(id, clientId, name, description, user.id, created_at),
+      `INSERT INTO projects (id, client_id, name, description, git_repo_url, repo_id, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, clientId, name, description, git_repo_url, repo_id, user.id, created_at),
     c.env.DB.prepare(
       `INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, 'owner')`,
     ).bind(id, user.id),
@@ -101,6 +127,8 @@ projectRoutes.post("/projects", async (c) => {
         client_id: clientId,
         name,
         description,
+        git_repo_url,
+        repo_id,
         created_by: user.id,
         created_at,
         role: "owner",
@@ -117,7 +145,8 @@ projectRoutes.get("/projects/:id", async (c) => {
   if (!role) return c.json({ error: "forbidden" }, 403);
 
   const project = await c.env.DB.prepare(
-    `SELECT id, client_id, name, description, created_by, created_at FROM projects WHERE id = ?`,
+    `SELECT id, client_id, name, description, git_repo_url, repo_id, created_by, created_at
+     FROM projects WHERE id = ?`,
   )
     .bind(id)
     .first();
@@ -135,9 +164,12 @@ projectRoutes.patch("/projects/:id", async (c) => {
     name?: string;
     description?: string;
     client_id?: string;
+    git_repo_url?: string | null;
+    repo_id?: string | null;
   }>();
   const project = await c.env.DB.prepare(
-    `SELECT id, client_id, name, description, created_by, created_at FROM projects WHERE id = ?`,
+    `SELECT id, client_id, name, description, git_repo_url, repo_id, created_by, created_at
+     FROM projects WHERE id = ?`,
   )
     .bind(id)
     .first<{
@@ -145,6 +177,8 @@ projectRoutes.patch("/projects/:id", async (c) => {
       client_id: string | null;
       name: string;
       description: string;
+      git_repo_url: string | null;
+      repo_id: string | null;
       created_by: string;
       created_at: string;
     }>();
@@ -161,15 +195,36 @@ projectRoutes.patch("/projects/:id", async (c) => {
   const name = body.name?.trim() ?? project.name;
   const description =
     body.description !== undefined ? body.description.trim() : project.description;
+  const git_repo_url =
+    body.git_repo_url === undefined
+      ? project.git_repo_url
+      : body.git_repo_url === null
+        ? null
+        : body.git_repo_url.trim() || null;
+  const repo_id =
+    body.repo_id === undefined
+      ? project.repo_id
+      : body.repo_id === null
+        ? null
+        : body.repo_id.trim() || null;
 
   await c.env.DB.prepare(
-    `UPDATE projects SET name = ?, description = ?, client_id = ? WHERE id = ?`,
+    `UPDATE projects SET name = ?, description = ?, client_id = ?, git_repo_url = ?, repo_id = ?
+     WHERE id = ?`,
   )
-    .bind(name, description, clientId, id)
+    .bind(name, description, clientId, git_repo_url, repo_id, id)
     .run();
 
   return c.json({
-    project: { ...project, name, description, client_id: clientId, role },
+    project: {
+      ...project,
+      name,
+      description,
+      client_id: clientId,
+      git_repo_url,
+      repo_id,
+      role,
+    },
   });
 });
 
@@ -254,7 +309,7 @@ projectRoutes.get("/projects/:id/members", async (c) => {
   if (!role) return c.json({ error: "forbidden" }, 403);
 
   const { results } = await c.env.DB.prepare(
-    `SELECT pm.user_id, pm.role, pm.lane, u.email, u.name
+    `SELECT pm.user_id, pm.role, pm.lane, pm.agent_type, u.email, u.name
      FROM project_members pm
      JOIN users u ON u.id = pm.user_id
      WHERE pm.project_id = ?
@@ -278,12 +333,16 @@ projectRoutes.post("/projects/:id/members", async (c) => {
     email?: string;
     role?: string;
     lane?: string | null;
+    agent_type?: string;
   }>();
   const memberRole = body.role === "owner" || body.role === "member" ? body.role : null;
   if (!memberRole) return c.json({ error: "invalid_input" }, 400);
   const laneParsed = parseLane(body.lane);
   if (!laneParsed.ok) return c.json({ error: "invalid_lane" }, 400);
   const lane = laneParsed.lane === undefined ? null : laneParsed.lane;
+  const agentParsed = parseAgentType(body.agent_type);
+  if (!agentParsed.ok) return c.json({ error: "invalid_agent_type" }, 400);
+  const agent_type = agentParsed.agent_type ?? "human";
 
   const resolved = await resolveUserId(c.env.DB, body);
   if ("error" in resolved) {
@@ -300,10 +359,11 @@ projectRoutes.post("/projects/:id/members", async (c) => {
   if (!clientRole) return c.json({ error: "not_client_member" }, 400);
 
   await c.env.DB.prepare(
-    `INSERT INTO project_members (project_id, user_id, role, lane) VALUES (?, ?, ?, ?)
-     ON CONFLICT(project_id, user_id) DO UPDATE SET role = excluded.role, lane = excluded.lane`,
+    `INSERT INTO project_members (project_id, user_id, role, lane, agent_type) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(project_id, user_id) DO UPDATE SET
+       role = excluded.role, lane = excluded.lane, agent_type = excluded.agent_type`,
   )
-    .bind(id, userId, memberRole, lane)
+    .bind(id, userId, memberRole, lane, agent_type)
     .run();
 
   const member = await fetchProjectMember(c.env.DB, id, userId);
@@ -321,7 +381,11 @@ projectRoutes.patch("/projects/:id/members/:userId", async (c) => {
   const targetRole = await requireProjectMember(c.env.DB, id, targetUserId);
   if (!targetRole) return c.json({ error: "not_found" }, 404);
 
-  const body = await c.req.json<{ role?: string; lane?: string | null }>();
+  const body = await c.req.json<{
+    role?: string;
+    lane?: string | null;
+    agent_type?: string;
+  }>();
   const nextRole =
     body.role === undefined
       ? undefined
@@ -333,7 +397,13 @@ projectRoutes.patch("/projects/:id/members/:userId", async (c) => {
   }
   const laneParsed = parseLane(body.lane);
   if (!laneParsed.ok) return c.json({ error: "invalid_lane" }, 400);
-  if (nextRole === undefined && laneParsed.lane === undefined) {
+  const agentParsed = parseAgentType(body.agent_type);
+  if (!agentParsed.ok) return c.json({ error: "invalid_agent_type" }, 400);
+  if (
+    nextRole === undefined &&
+    laneParsed.lane === undefined &&
+    agentParsed.agent_type === undefined
+  ) {
     return c.json({ error: "invalid_input" }, 400);
   }
 
@@ -358,6 +428,13 @@ projectRoutes.patch("/projects/:id/members/:userId", async (c) => {
       `UPDATE project_members SET lane = ? WHERE project_id = ? AND user_id = ?`,
     )
       .bind(laneParsed.lane, id, targetUserId)
+      .run();
+  }
+  if (agentParsed.agent_type !== undefined) {
+    await c.env.DB.prepare(
+      `UPDATE project_members SET agent_type = ? WHERE project_id = ? AND user_id = ?`,
+    )
+      .bind(agentParsed.agent_type, id, targetUserId)
       .run();
   }
 

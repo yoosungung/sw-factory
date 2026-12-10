@@ -15,16 +15,17 @@ LOG_DIR="${LOG_DIR:-$TOOLS/local-logs}"
 DATA_DIR="${DATA_DIR:-${DATA_HOST:-$LOCAL_DIR/.local-data}}"
 CONFIG="${AGENTS_FILE:-$DEPLOY/agents.yaml}"
 FACTORY_BASE_URL="${FACTORY_BASE_URL:-https://factory.didim.app}"
+CLIENT_NAMES="${CLIENT_NAMES:-}"
 cookie="${GATEWAY_SESSION_COOKIE:-${FACTORY_SESSION_COOKIE:-}}"
 
 export PATH="${SWF_LAUNCHD_PATH:-/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:/usr/bin:/bin}:$PATH"
 
-if [[ ! -f "$CONFIG" ]]; then
-  echo "missing agents.yaml: $CONFIG" >&2
-  exit 1
-fi
 if [[ -z "$cookie" ]]; then
   echo "GATEWAY_SESSION_COOKIE empty — set in $ENV_FILE or run deploy/local/obtain-cookie.sh" >&2
+  exit 1
+fi
+if [[ -z "$CLIENT_NAMES" && ! -f "$CONFIG" ]]; then
+  echo "Set CLIENT_NAMES or provide agents.yaml at $CONFIG" >&2
   exit 1
 fi
 
@@ -33,9 +34,13 @@ cd "$ROOT"
 
 export FACTORY_BASE_URL
 export GATEWAY_SESSION_COOKIE="$cookie"
+export CLIENT_NAMES
 
 NATIVE_BIN="${GATEWAY_NATIVE_BIN:-$ROOT/agent/gateway/dist/sw-factory-gateway}"
-GW_ARGS=(--config "$CONFIG" --data-dir "$DATA_DIR/gateway")
+GW_ARGS=(--data-dir "$DATA_DIR/gateway")
+if [[ -z "$CLIENT_NAMES" ]]; then
+  GW_ARGS=(--config "$CONFIG" "${GW_ARGS[@]}")
+fi
 if [[ -x "$NATIVE_BIN" ]]; then
   exec "$NATIVE_BIN" "${GW_ARGS[@]}"
 fi

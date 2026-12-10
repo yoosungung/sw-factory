@@ -82,6 +82,7 @@
 | **A12** | mm(마케터) — HITL topic-radar/comment-draft + 제품 `.factory/marketing.yaml` | docs·persona overlay·agents wire·macmini 배포; 로그인 크롤/자동댓글 없음 | planned |
 | **A13** | gateway HITL Gmail — human `waiting_for_approval` / `@mention` → Eric 메일 | outbox 동일 tick·dedupe·env OAuth; SPA notifications 제품화 없음 | done |
 | **A14** | Space-sharded gateway — `settings.client_ids` 배타 partition + outbox `client_id` + events/flow-gates 필터 | 마이그레이션·필터 API·yaml 로드·멀티 인스턴스 문서; 테스트 green | done |
+| **A15** | People/settings → agents 합성 — `CLIENT_NAMES` + runtime-config; 손편집 yaml 폐기 | `clients.name` UNIQUE·`agent_type`·project git·Space agent-settings·compose API·gateway remote load·settings UI; 테스트·e2e green | done |
 
 ## 범위 밖 (Exclude)
 

@@ -9,7 +9,8 @@
 |------|------|
 | [`deploy/local/.env`](../deploy/local/) | `FACTORY_BASE_URL`, `GATEWAY_SESSION_COOKIE`, `CURSOR_API_KEY`, … |
 | `deploy/local/.local-data/` | agent data (`DATA_HOST`, 컨테이너 `/data`와 동일) |
-| [`deploy/agents.yaml`](../deploy/agents.yaml) | agents 정본 (없으면 example에서 생성) |
+| [`deploy/agents.yaml`](../deploy/agents.yaml) | 레거시/캐시 (SSOT는 Space People+settings; `import-runtime-config.ts`) |
+| [`scripts/import-runtime-config.ts`](import-runtime-config.ts) | `CLIENT_NAMES` → runtime-config → yaml materialize |
 
 Docker: [../deploy/local/run-docker.sh](../deploy/local/run-docker.sh) · `stop-docker.sh`.
 

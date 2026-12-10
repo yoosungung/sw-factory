@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import path from "node:path";
-import { loadAgentsYaml } from "../../shared/load-config";
+import { loadAgentsConfig, parseClientNamesEnv } from "../../shared/load-config";
 import { formatTickError } from "./errors";
 import { hitlMailFromEnv } from "./hitl-mail";
 import type { GatewayConfig } from "./types";
@@ -9,7 +9,9 @@ import { runLoop } from "./run-loop";
 function usage(): never {
   const bin = path.basename(process.argv[1] ?? "sw-factory-gateway");
   console.error(
-    `Usage: ${bin} --config <agents.yaml> [--data-dir /data/gateway]`,
+    `Usage: ${bin} [--config <agents.yaml>] [--data-dir /data/gateway]\n` +
+      `  Prefer: FACTORY_BASE_URL + CLIENT_NAMES + GATEWAY_SESSION_COOKIE\n` +
+      `  Legacy: --config / AGENTS_YAML`,
   );
   process.exit(1);
 }
@@ -21,14 +23,14 @@ function arg(name: string): string | undefined {
 
 async function main() {
   const configPath = arg("--config") ?? process.env.AGENTS_YAML;
-  if (!configPath) usage();
+  const clientNames = parseClientNamesEnv(process.env.CLIENT_NAMES);
+  if (!configPath && clientNames.length === 0) usage();
 
   const dataDir =
     arg("--data-dir") ??
     process.env.GATEWAY_DATA_DIR ??
     path.join(process.env.DATA_DIR ?? "/data", "gateway");
 
-  const file = await loadAgentsYaml(configPath);
   const cookie =
     process.env.GATEWAY_SESSION_COOKIE ??
     process.env.FACTORY_SESSION_COOKIE;
@@ -36,6 +38,13 @@ async function main() {
     console.error("Set GATEWAY_SESSION_COOKIE (lt_session=…)");
     process.exit(1);
   }
+
+  const file = await loadAgentsConfig({
+    configPath,
+    clientNames,
+    sessionCookie: cookie,
+    factoryBaseUrl: process.env.FACTORY_BASE_URL,
+  });
 
   const listen = file.settings.cursor_listen ?? "127.0.0.1:8080";
   const cursorBaseUrl = process.env.CURSOR_BASE_URL ?? `http://${listen}`;
