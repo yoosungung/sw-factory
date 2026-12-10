@@ -13,7 +13,9 @@ function authErrorMessage(err: unknown): string {
     }
     if (err.message === "email_taken") return "That email is already registered.";
     if (err.message === "invalid_credentials") return "Invalid email or password.";
-    if (err.message === "invalid_token") return "This verification link is invalid or expired.";
+    if (err.message === "invalid_token") {
+      return "This link is invalid or expired. Request a new one.";
+    }
     if (err.message === "email_binding_unavailable") {
       return "Email sending is unavailable. Try again later.";
     }
@@ -132,6 +134,8 @@ export function AuthForm({
         <p className="auth-footer">
           {mode === "login" ? (
             <>
+              <Link to="/forgot-password">Forgot password?</Link>
+              <br />
               New? <Link to="/register">Create an account</Link>
             </>
           ) : (
@@ -139,6 +143,129 @@ export function AuthForm({
               Already have an account? <Link to="/login">Log in</Link>
             </>
           )}
+        </p>
+      </form>
+    </div>
+  );
+}
+
+export function ForgotPasswordPage() {
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await client.forgotPassword({ email });
+      setSent(true);
+    } catch (err) {
+      setError(authErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="auth-page">
+      <form className="auth-card" onSubmit={submit}>
+        <div className="auth-logo">
+          <BrandMark size={40} />
+        </div>
+        <h1>Reset password</h1>
+        {sent ? (
+          <p>
+            If an account exists for <strong>{email.trim().toLowerCase()}</strong>, we sent a reset
+            link. Check your inbox.
+          </p>
+        ) : (
+          <>
+            <p>Enter your email and we will send a password reset link.</p>
+            <label>
+              Email
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </label>
+            {error && <p className="error">{error}</p>}
+            <button className="btn-primary wide" disabled={busy}>
+              Send reset link
+            </button>
+          </>
+        )}
+        <p className="auth-footer">
+          <Link to="/login">Back to log in</Link>
+        </p>
+      </form>
+    </div>
+  );
+}
+
+export function ResetPasswordPage() {
+  const [params] = useSearchParams();
+  const token = params.get("token")?.trim() ?? "";
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) {
+      setError("Missing reset token.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await client.resetPassword({ token, new_password: password });
+      setDone(true);
+    } catch (err) {
+      setError(authErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="auth-page">
+      <form className="auth-card" onSubmit={submit}>
+        <div className="auth-logo">
+          <BrandMark size={40} />
+        </div>
+        <h1>Choose a new password</h1>
+        {done ? (
+          <p>
+            Password updated. You can <Link to="/login">log in</Link> now.
+          </p>
+        ) : (
+          <>
+            {!token && <p className="error">Missing reset token.</p>}
+            <label>
+              New password
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={8}
+                required
+                disabled={!token}
+              />
+            </label>
+            {error && <p className="error">{error}</p>}
+            <button className="btn-primary wide" disabled={busy || !token}>
+              Update password
+            </button>
+          </>
+        )}
+        <p className="auth-footer">
+          <Link to="/login">Back to log in</Link>
         </p>
       </form>
     </div>

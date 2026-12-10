@@ -179,6 +179,52 @@ describe("auth", () => {
     expect((me.json.user as Json).email).toBe(email);
   });
 
+  it("forgot-password emails reset token and reset-password updates login", async () => {
+    const user = await register("ResetMe");
+    const forgotUnknown = await request("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email: "nobody@example.com" }),
+    });
+    expect(forgotUnknown.status).toBe(200);
+    expect(forgotUnknown.json.ok).toBe(true);
+    expect(forgotUnknown.json.reset_token).toBeUndefined();
+
+    const forgot = await request("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email: user.email }),
+    });
+    expect(forgot.status).toBe(200);
+    expect(forgot.json.ok).toBe(true);
+    const resetToken = forgot.json.reset_token as string;
+    expect(resetToken).toBeTruthy();
+
+    const bad = await request("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token: resetToken, new_password: "short" }),
+    });
+    expect(bad.status).toBe(400);
+
+    const reset = await request("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token: resetToken, new_password: "newpassword99" }),
+    });
+    expect(reset.status).toBe(200);
+    expect(reset.json.ok).toBe(true);
+    expect(cookieFrom(reset.headers)).toBe("");
+
+    const oldLogin = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: user.email, password: "password123" }),
+    });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: user.email, password: "newpassword99" }),
+    });
+    expect(newLogin.status).toBe(200);
+  });
+
   it("owner can replace email domains; members can list", async () => {
     const owner = await register("DomOwner", { admin: true });
     const member = await register("DomMember");

@@ -148,6 +148,16 @@ export const client = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  forgotPassword: (body: { email: string }) =>
+    api<{ ok: boolean; reset_token?: string }>("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  resetPassword: (body: { token: string; new_password: string }) =>
+    api<{ ok: boolean }>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   login: (body: { email: string; password: string }) =>
     api<{ user: User }>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
   logout: () => api<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),

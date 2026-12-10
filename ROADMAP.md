@@ -25,6 +25,7 @@
 | **M9** | **플랫폼 admin**: `users.is_admin`, 시드 admin, Space 생성 admin-only, `GET/PATCH /api/admin/users`, 멤버 초대 `email` | 비admin `POST /api/clients` 403 · admin 시드/목록 테스트 green | done |
 | **M10** | **프로젝트 status 보드**: `project_statuses` + 기본 v1 단계(Backlog→…→Done + Blocked/Waiting), `GET/PUT …/statuses`, 티켓·칸반이 프로젝트 컬럼을 따름 | statuses CRUD·마이그레이션·칸반 테스트 green | done |
 | **M11** | **Client 도메인 가입 + 메일 인증**: `client_email_domains`, register 도메인 가드, verify/resend, 인증 후 Space `member` 자동 합류; From 기본 `hitl@didim.app` | 도메인 거부·verify·합류·domains PUT 테스트 green | done |
+| **M12** | **비밀번호 초기화**: `password_reset_tokens`, forgot/reset API + 로그인 링크·`/reset-password` UI | forgot→메일→reset→login 테스트 green | done |
 
 ## Frontend 마일스톤
 

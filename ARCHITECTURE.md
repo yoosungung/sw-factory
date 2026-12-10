@@ -60,6 +60,12 @@ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 expires_at TEXT NOT NULL,
 created_at TEXT NOT NULL
 
+-- password_reset_tokens
+token TEXT PRIMARY KEY,
+user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+expires_at TEXT NOT NULL,
+created_at TEXT NOT NULL
+
 -- clients (고객사/조직)
 id TEXT PRIMARY KEY,
 name TEXT NOT NULL,
@@ -180,7 +186,7 @@ PRIMARY KEY (successor_id, blocker_id),
 CHECK (successor_id != blocker_id)
 ```
 
-인덱스: `sessions(user_id)`, `client_members(user_id)`, `project_members(user_id)`, `projects(client_id)`, `client_email_domains(domain)`, `email_verification_tokens(user_id)`, `project_statuses(project_id, sort_order)`, `tickets(project_id, status, sort_order)`, `tickets(project_id, type)`, `tickets(assignee_id)`, `tickets(due_at)`, `comments(entity_type, entity_id)`, `files(entity_type, entity_id)`, `pending_uploads(ticket_id)`, `pending_uploads(expires_at)`, `ticket_activities(ticket_id, at)`, `agent_event_log(at)`, `agent_event_log(id)`(tail), `agent_event_log(client_id, at, id)`(space-sharded tail), `ticket_dependencies(blocker_id)`, `ticket_dependencies(successor_id)`.
+인덱스: `sessions(user_id)`, `client_members(user_id)`, `project_members(user_id)`, `projects(client_id)`, `client_email_domains(domain)`, `email_verification_tokens(user_id)`, `password_reset_tokens(user_id)`, `project_statuses(project_id, sort_order)`, `tickets(project_id, status, sort_order)`, `tickets(project_id, type)`, `tickets(assignee_id)`, `tickets(due_at)`, `comments(entity_type, entity_id)`, `files(entity_type, entity_id)`, `pending_uploads(ticket_id)`, `pending_uploads(expires_at)`, `ticket_activities(ticket_id, at)`, `agent_event_log(at)`, `agent_event_log(id)`(tail), `agent_event_log(client_id, at, id)`(space-sharded tail), `ticket_dependencies(blocker_id)`, `ticket_dependencies(successor_id)`.
 
 **FS vs parent:** `milestone_id`는 parent/child만. FS 선행은 `ticket_dependencies`만. `blocker_id === successor.milestone_id`(또는 역)이면 API가 `400 parent_not_fs`. 사이클이면 `400 dependency_cycle`.
 
@@ -213,6 +219,8 @@ CHECK (successor_id != blocker_id)
 | POST | `/api/auth/register` | `{ email, password, name }` → 도메인이 `client_email_domains`에 없으면 `403 domain_not_allowed`. 성공 시 unverified user + 인증 메일(`HITL_EMAIL`); **쿠키 없음** → `{ user, pending_verification: true }`. `is_admin` 항상 false. 바인딩 없으면 `503 email_binding_unavailable`. 로컬/e2e만 `EXPOSE_VERIFY_TOKEN=1`이면 `verification_token` 포함 |
 | POST | `/api/auth/verify` | `{ token }` → `email_verified_at` 설정, 매칭 Space에 `member` 합류, Set-Cookie + `{ user }` |
 | POST | `/api/auth/resend-verification` | `{ email }` → unverified만 토큰 교체·재발송; `{ ok: true }` (존재 여부 노출 최소화) |
+| POST | `/api/auth/forgot-password` | `{ email }` → 인증된 계정만 리셋 메일; 항상 `{ ok: true }` (존재 여부 노출 최소화). 로컬/e2e `EXPOSE_VERIFY_TOKEN=1`이면 `reset_token` 포함 |
+| POST | `/api/auth/reset-password` | `{ token, new_password }` → 비밀번호 갱신·해당 유저 세션 전부 삭제 → `{ ok: true }` (쿠키 없음; 로그인으로 유도). 무효/만료 토큰 → `400 invalid_token` |
 | POST | `/api/auth/login` | `{ email, password }` → `{ user }` + Set-Cookie. 미인증 → `403 email_unverified` |
 | POST | `/api/auth/logout` | 세션 삭제 + Clear-Cookie |
 | GET | `/api/auth/me` | `{ user }` (`id`, `email`, `name`, `created_at`, `is_admin`) |

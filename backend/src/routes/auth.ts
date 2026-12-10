@@ -237,6 +237,102 @@ authRoutes.post("/resend-verification", async (c) => {
   return c.json({ ok: true });
 });
 
+async function issuePasswordResetToken(
+  db: D1Database,
+  userId: string,
+): Promise<{ token: string }> {
+  await db.prepare(`DELETE FROM password_reset_tokens WHERE user_id = ?`).bind(userId).run();
+  const token = newId();
+  const created_at = nowIso();
+  const expires_at = new Date(Date.now() + VERIFY_TTL_MS).toISOString();
+  await db
+    .prepare(
+      `INSERT INTO password_reset_tokens (token, user_id, expires_at, created_at)
+       VALUES (?, ?, ?, ?)`,
+    )
+    .bind(token, userId, expires_at, created_at)
+    .run();
+  return { token };
+}
+
+async function sendPasswordResetEmail(
+  env: Env,
+  email: string,
+  token: string,
+): Promise<{ ok: true } | { error: "email_binding_unavailable" }> {
+  const link = `${publicAppUrl(env)}/reset-password?token=${encodeURIComponent(token)}`;
+  const sent = await sendPlainEmail(env, {
+    to: email,
+    subject: "Reset your password",
+    text: `Reset your password by opening this link (expires in 1 hour):\n\n${link}\n`,
+  });
+  if ("error" in sent) return { error: sent.error };
+  return { ok: true };
+}
+
+authRoutes.post("/forgot-password", async (c) => {
+  const body = await c.req.json<{ email?: string }>();
+  const email = body.email?.trim().toLowerCase() ?? "";
+  if (!email) return c.json({ error: "invalid_input" }, 400);
+
+  const row = await c.env.DB.prepare(
+    `SELECT id, email_verified_at FROM users WHERE email = ?`,
+  )
+    .bind(email)
+    .first<{ id: string; email_verified_at: string | null }>();
+
+  // Avoid account enumeration; only verified accounts get a mail
+  if (!row || !row.email_verified_at) {
+    return c.json({ ok: true });
+  }
+
+  const { token } = await issuePasswordResetToken(c.env.DB, row.id);
+  const mailed = await sendPasswordResetEmail(c.env, email, token);
+  if ("error" in mailed) {
+    return c.json({ error: mailed.error }, 503);
+  }
+
+  const payload: Record<string, unknown> = { ok: true };
+  if (c.env.EXPOSE_VERIFY_TOKEN === "1") {
+    payload.reset_token = token;
+  }
+  return c.json(payload);
+});
+
+authRoutes.post("/reset-password", async (c) => {
+  const body = await c.req.json<{ token?: string; new_password?: string }>();
+  const token = body.token?.trim() ?? "";
+  const next = body.new_password ?? "";
+  if (!token || next.length < 8) return c.json({ error: "invalid_input" }, 400);
+
+  const row = await c.env.DB.prepare(
+    `SELECT token, user_id, expires_at FROM password_reset_tokens WHERE token = ?`,
+  )
+    .bind(token)
+    .first<{ token: string; user_id: string; expires_at: string }>();
+
+  if (!row || new Date(row.expires_at).getTime() < Date.now()) {
+    if (row) {
+      await c.env.DB.prepare(`DELETE FROM password_reset_tokens WHERE token = ?`)
+        .bind(token)
+        .run();
+    }
+    return c.json({ error: "invalid_token" }, 400);
+  }
+
+  const password_hash = await hashPassword(next, c.env.SESSION_SECRET);
+  await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(
+      password_hash,
+      row.user_id,
+    ),
+    c.env.DB.prepare(`DELETE FROM password_reset_tokens WHERE user_id = ?`).bind(row.user_id),
+    c.env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(row.user_id),
+  ]);
+
+  return c.json({ ok: true });
+});
+
 authRoutes.post("/login", async (c) => {
   const body = await c.req.json<{ email?: string; password?: string }>();
   const email = body.email?.trim().toLowerCase();

@@ -147,6 +147,8 @@ erDiagram
 | `POST /api/auth/register` | 도메인∈`client_email_domains`; 메일 인증 pending(쿠키 없음) |
 | `POST /api/auth/verify` | `{ token }` → 인증·Space member 합류·세션 |
 | `POST /api/auth/resend-verification` | `{ email }` |
+| `POST /api/auth/forgot-password` | `{ email }` → 리셋 메일(인증 계정); 항상 ok |
+| `POST /api/auth/reset-password` | `{ token, new_password }` |
 | `POST /api/auth/logout` | |
 | `GET /api/auth/me`, `PATCH /api/users/me` | name/email. `user.is_admin` |
 | `POST /api/auth/password` | `{ current_password, new_password }` |
