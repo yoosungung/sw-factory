@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Member, Project, Ticket, User } from "../../api";
@@ -398,5 +398,101 @@ describe("IssuePanel chrome icons", () => {
     const back = screen.getByRole("button", { name: "Back to board" });
     expect(back.textContent).not.toMatch(VISIBLE_CHROME);
     expect(back.querySelector("svg")).toBeTruthy();
+  });
+});
+
+describe("IssuePanel sidebar outside-click close", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function renderSidebar(onClose: () => void) {
+    return render(
+      <MemoryRouter>
+        <div data-testid="board-surface">
+          <article className="issue-card" data-testid="other-card">
+            Other card
+          </article>
+          <div className="backlog-row" data-testid="backlog-row">
+            Backlog row
+          </div>
+          <div className="list-row list-issue" data-testid="list-row">
+            List row
+          </div>
+          <div className="list-row linkish" data-testid="linkish-row">
+            Linkish row
+          </div>
+          <div className="create-layer" data-testid="other-dialog">
+            <div className="create-dialog">Nested dialog</div>
+          </div>
+          <IssuePanel
+            mode="sidebar"
+            user={user}
+            project={project}
+            projectRole="owner"
+            members={members}
+            ticket={ticket}
+            onClose={onClose}
+            onChanged={() => {}}
+            onDeleted={() => {}}
+          />
+        </div>
+      </MemoryRouter>,
+    );
+  }
+
+  it("closes when mousedown is outside the drawer and not on an issue opener", () => {
+    const onClose = vi.fn();
+    renderSidebar(onClose);
+    fireEvent.mouseDown(screen.getByTestId("board-surface"));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("does not close when mousedown stays inside the drawer", () => {
+    const onClose = vi.fn();
+    renderSidebar(onClose);
+    const drawer = document.querySelector("aside.drawer");
+    expect(drawer).toBeTruthy();
+    fireEvent.mouseDown(drawer!);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("does not close when mousedown hits issue openers (card / backlog / list)", () => {
+    const onClose = vi.fn();
+    renderSidebar(onClose);
+    for (const id of ["other-card", "backlog-row", "list-row", "linkish-row"]) {
+      fireEvent.mouseDown(screen.getByTestId(id));
+    }
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("does not close when mousedown hits another dialog overlay", () => {
+    const onClose = vi.fn();
+    renderSidebar(onClose);
+    fireEvent.mouseDown(screen.getByTestId("other-dialog"));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("page mode ignores outside mousedown", () => {
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter>
+        <div data-testid="outside">
+          <IssuePanel
+            mode="page"
+            user={user}
+            project={project}
+            projectRole="owner"
+            members={members}
+            ticket={ticket}
+            onClose={onClose}
+            onChanged={() => {}}
+            onDeleted={() => {}}
+          />
+        </div>
+      </MemoryRouter>,
+    );
+    fireEvent.mouseDown(screen.getByTestId("outside"));
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

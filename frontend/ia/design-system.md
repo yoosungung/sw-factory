@@ -137,6 +137,7 @@ IA 구조는 [overview.md](overview.md), 메뉴는 [menus.md](menus.md), 화면�
   - 카드를 클릭했을 때 우측에서 열리는 사이드 패널.
   - **오버레이 딤(Backdrop) 제거.** 뒤쪽 보드가 어두워지지 않고 그대로 상호작용 가능.
   - 사용자가 다른 카드를 클릭하면 즉시 해당 카드로 패널 내용이 전환됨.
+  - 패널·이슈 오프너·다른 오버레이 밖 mousedown 시 닫기(딤 없이 Esc/Close와 동일).
   - 패널 상단에 프로젝트 브레드크럼, 전체 페이지 열기·닫기 **아이콘 버튼**(가시 텍스트 없음, `aria-label`/`title`: Open full page · Close).
 - **Centered Modal (집중 모드) & Full Page:**
   - 단축키 또는 명시적 모달 모드(`?issueUi=modal`) 호출 시 어두운 배경 딤과 함께 화면 중앙에 팝업 (`min(920px, 100%)`).
