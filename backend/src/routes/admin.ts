@@ -16,7 +16,9 @@ adminRoutes.get("/users", async (c) => {
   if (!requirePlatformAdmin(user.is_admin)) return c.json({ error: "forbidden" }, 403);
 
   const { results } = await c.env.DB.prepare(
-    `SELECT id, email, name, is_admin, created_at FROM users ORDER BY created_at ASC`,
+    `SELECT id, email, name, is_admin, created_at FROM users
+     WHERE deleted_at IS NULL
+     ORDER BY created_at ASC`,
   ).all<{
     id: string;
     email: string;
@@ -54,7 +56,7 @@ adminRoutes.patch("/users/:id", async (c) => {
   const wasAdmin = asAdminFlag(target.is_admin);
   if (wasAdmin && body.is_admin === false) {
     const owners = await c.env.DB.prepare(
-      `SELECT COUNT(*) AS n FROM users WHERE is_admin = 1`,
+      `SELECT COUNT(*) AS n FROM users WHERE is_admin = 1 AND deleted_at IS NULL`,
     ).first<{ n: number }>();
     if ((owners?.n ?? 0) <= 1) return c.json({ error: "last_admin" }, 400);
   }

@@ -163,6 +163,8 @@ export const client = {
   logout: () => api<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
   updateProfile: (body: { name?: string; email?: string }) =>
     api<{ user: User }>("/api/users/me", { method: "PATCH", body: JSON.stringify(body) }),
+  deleteAccount: () =>
+    api<{ ok: boolean }>("/api/users/me", { method: "DELETE" }),
   changePassword: (body: { current_password: string; new_password: string }) =>
     api<{ ok: boolean }>("/api/auth/password", { method: "POST", body: JSON.stringify(body) }),
   searchUsers: (q: string, limit = 10) =>

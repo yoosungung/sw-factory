@@ -20,7 +20,7 @@ sw-factory(Auth, Clients, Projects, Tickets/Milestones, Comments, Files)를 Clou
 12. **gateway vs cursor:** gateway는 이벤트→prompt **배달만**(라우팅·self-echo·debounce·retry). **[agent/cursor](agent/cursor/)** 는 localhost runner + **factory-mcp**로 티켓을 읽고 작업한다. gateway는 MCP/티켓 mutate를 하지 않는다.
 13. **Space partition당 gateway+cursor 1세트:** `agents.yaml` `settings.client_ids`로 Space(client)를 **배타** 배정한다(겹침·커버리지는 운영 계약; Worker lease 없음). 생략/빈 배열은 전 Space(legacy single-GW). 인스턴스마다 별 PVC·별 `GATEWAY_SESSION_COOKIE`·별 checkpoint(`acked_id`). 한 인스턴스 안에서는 cursor parent(SDK 미로드) + **공유 SDK worker pool**; `ticket_id` 뮤텍스. persona는 `max_active_per_persona`까지 서로 다른 티켓을 동시에 처리한다(기본 1). prompt는 **202** 비차단. gateway `acked_id`는 accept 또는 409 `busy`/`skipped_mutex`를 retry에 보관한 뒤 전진한다. 5xx·네트워크 실패는 ack를 멈춘다.
 14. **PVC:** 인스턴스당 볼륨 **1개**(`/data`). 작업 상태는 **경로 격리** — `gateway/` vs `workspaces/{persona}/`(MEMORY·chats·git·세션 쿠키 비공유). persona별 PVC N개는 후순위.
-15. **플랫폼 admin · 가입:** `users.is_admin`. 시드 admin은 `ADMIN_EMAIL`+`ADMIN_PASSWORD`(없으면 만들지 않음). 마지막 admin은 강등할 수 없다. **공개 가입**(`POST /api/auth/register`)은 이메일 도메인이 어떤 Space의 `client_email_domains`에 등록된 경우에만 허용되고, 메일 인증(`email_verified_at`) 전에는 세션·로그인을 주지 않는다. 인증 성공 시 도메인이 일치하는 Space에 `member`로 자동 합류한다. People 초대(`email`/`user_id`)는 기존과 같다. Ticket/Comment CRUD는 Space/Project `owner`|`member`(및 작성자 삭제 가드)로만 결정한다.
+15. **플랫폼 admin · 가입 · 탈퇴:** `users.is_admin`. 시드 admin은 `ADMIN_EMAIL`+`ADMIN_PASSWORD`(없으면 만들지 않음). 마지막 admin은 강등·자기 soft-delete 할 수 없다. **공개 가입**(`POST /api/auth/register`)은 이메일 도메인이 어떤 Space의 `client_email_domains`에 등록된 경우에만 허용되고, 메일 인증(`email_verified_at`) 전에는 세션·로그인을 주지 않는다. 인증 성공 시 도메인이 일치하는 Space에 `member`로 자동 합류한다. **탈퇴**는 `users.deleted_at` soft-delete(세션 전량 삭제·login/`me` 거부); membership·작성 콘텐츠는 유지하고 TTL hard-purge는 하지 않는다. soft-deleted 이메일은 unverified와 같이 register로 같은 `users.id`를 재사용하고, verify 시 `deleted_at`을 비워 재활성한다. People 초대(`email`/`user_id`)는 기존과 같다. Ticket/Comment CRUD는 Space/Project `owner`|`member`(및 작성자 삭제 가드)로만 결정한다.
 16. **Ticket body format:** `tickets.description`과 `comments.body`는 **Markdown(GFM) 정본**이다. Agent·사람은 MD로 쓰고, SPA는 sanitize 후 렌더한다. `format` 컬럼은 두지 않는다. raw HTML은 계약상 보장하지 않으며, 표시 경로에서만 allowlist sanitize한다.
 
 ## 2. 컴포넌트
@@ -46,6 +46,7 @@ password_hash TEXT NOT NULL,
 name TEXT NOT NULL,
 is_admin INTEGER NOT NULL DEFAULT 0,  -- 0|1 플랫폼 admin
 email_verified_at TEXT,              -- NULL = 미인증(로그인·세션 불가); 시드·기존 행은 created_at backfill
+deleted_at TEXT,                     -- NULL = 활성; 설정 시 soft-delete(로그인·검색·admin 목록 제외)
 created_at TEXT NOT NULL
 
 -- sessions
@@ -216,18 +217,19 @@ CHECK (successor_id != blocker_id)
 
 | Method | Path | Body / 결과 |
 | --- | --- | --- |
-| POST | `/api/auth/register` | `{ email, password, name }` → 도메인이 `client_email_domains`에 없으면 `403 domain_not_allowed`. 성공 시 unverified user + 인증 메일(`HITL_EMAIL`); **쿠키 없음** → `{ user, pending_verification: true }`. `is_admin` 항상 false. 바인딩 없으면 `503 email_binding_unavailable`. 로컬/e2e만 `EXPOSE_VERIFY_TOKEN=1`이면 `verification_token` 포함 |
-| POST | `/api/auth/verify` | `{ token }` → `email_verified_at` 설정, 매칭 Space에 `member` 합류, Set-Cookie + `{ user }` |
+| POST | `/api/auth/register` | `{ email, password, name }` → 도메인이 `client_email_domains`에 없으면 `403 domain_not_allowed`. 성공 시 unverified user + 인증 메일(`HITL_EMAIL`); **쿠키 없음** → `{ user, pending_verification: true }`. `is_admin` 항상 false. 활성·인증된 email → `409 email_taken`. soft-deleted/unverified email은 **같은 `users.id` 재사용**. 바인딩 없으면 `503 email_binding_unavailable`. 로컬/e2e만 `EXPOSE_VERIFY_TOKEN=1`이면 `verification_token` 포함 |
+| POST | `/api/auth/verify` | `{ token }` → `email_verified_at` 설정·`deleted_at` 해제, 매칭 Space에 `member` 합류, Set-Cookie + `{ user }` |
 | POST | `/api/auth/resend-verification` | `{ email }` → unverified만 토큰 교체·재발송; `{ ok: true }` (존재 여부 노출 최소화) |
-| POST | `/api/auth/forgot-password` | `{ email }` → 인증된 계정만 리셋 메일; 항상 `{ ok: true }` (존재 여부 노출 최소화). 로컬/e2e `EXPOSE_VERIFY_TOKEN=1`이면 `reset_token` 포함 |
+| POST | `/api/auth/forgot-password` | `{ email }` → 활성·인증된 계정만 리셋 메일; 항상 `{ ok: true }` (존재 여부 노출 최소화). 로컬/e2e `EXPOSE_VERIFY_TOKEN=1`이면 `reset_token` 포함 |
 | POST | `/api/auth/reset-password` | `{ token, new_password }` → 비밀번호 갱신·해당 유저 세션 전부 삭제 → `{ ok: true }` (쿠키 없음; 로그인으로 유도). 무효/만료 토큰 → `400 invalid_token` |
-| POST | `/api/auth/login` | `{ email, password }` → `{ user }` + Set-Cookie. 미인증 → `403 email_unverified` |
+| POST | `/api/auth/login` | `{ email, password }` → `{ user }` + Set-Cookie. 미인증 → `403 email_unverified`. soft-deleted → `401 invalid_credentials` |
 | POST | `/api/auth/logout` | 세션 삭제 + Clear-Cookie |
-| GET | `/api/auth/me` | `{ user }` (`id`, `email`, `name`, `created_at`, `is_admin`) |
+| GET | `/api/auth/me` | `{ user }` (`id`, `email`, `name`, `created_at`, `is_admin`). soft-deleted 세션 → `401` |
 | POST | `/api/auth/password` | `{ current_password, new_password }` → `{ ok: true }` (세션 필요; `new_password` ≥ 8자) |
 | PATCH | `/api/users/me` | `{ name?, email? }` → `{ user }` (email 변경 시 UNIQUE 충돌 → 409). `is_admin` 변경 불가 |
-| GET | `/api/users/search?q=` | 세션 필요. name/email 부분일치. `q` ≥ 2자, `limit` 기본 10·최대 20. `{ users: [{ id, email, name }] }` — 전량 목록 없음 |
-| GET | `/api/admin/users` | 플랫폼 admin만. `{ users: [{ id, email, name, is_admin, created_at }] }` |
+| DELETE | `/api/users/me` | soft-delete: `deleted_at` 설정·세션 전량 삭제·Clear-Cookie → `{ ok: true }`. 마지막 플랫폼 admin → `400 last_admin` |
+| GET | `/api/users/search?q=` | 세션 필요. name/email 부분일치(**`deleted_at IS NULL`만**). `q` ≥ 2자, `limit` 기본 10·최대 20. `{ users: [{ id, email, name }] }` — 전량 목록 없음 |
+| GET | `/api/admin/users` | 플랫폼 admin만. `{ users: [{ id, email, name, is_admin, created_at }] }` — soft-deleted 제외 |
 | PATCH | `/api/admin/users/:id` | `{ is_admin }` — 플랫폼 admin만. 마지막 admin 강등 → 400 `last_admin` |
 
 ### Clients

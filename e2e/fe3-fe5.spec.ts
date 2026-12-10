@@ -89,12 +89,25 @@ test("FE3: registered user can update password", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Security" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Danger zone" })).toBeVisible();
   await fillField(page.getByLabel("Current password"), creds.password);
   // exact: Confirm new password also matches substring "New password"
   await fillField(page.getByLabel("New password", { exact: true }), "password456");
   await fillField(page.getByLabel("Confirm new password"), "password456");
   await clickEl(page.getByRole("button", { name: "Change password" }));
   await expect(page.getByText("Password updated.")).toBeVisible();
+});
+
+test("FE3: leave account requires typed email confirm", async ({ page }) => {
+  const creds = await register(page, { name: "FE3 Leave User" });
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "Danger zone" })).toBeVisible();
+  const leave = page.getByRole("button", { name: "Leave account" });
+  await expect(leave).toBeDisabled();
+  await fillField(page.getByLabel("Confirm email"), creds.email);
+  await expect(leave).toBeEnabled();
+  await clickEl(leave);
+  await expect(page).toHaveURL(/\/(login|register|$)/, { timeout: 15000 });
 });
 
 test("FE5: filters", async ({ page }) => {

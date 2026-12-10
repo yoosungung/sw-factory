@@ -9,11 +9,17 @@ export async function resolveUserId(
   const userId = body.user_id?.trim();
   const email = body.email?.trim().toLowerCase();
   if (userId) {
-    const row = await db.prepare(`SELECT id FROM users WHERE id = ?`).bind(userId).first<{ id: string }>();
+    const row = await db
+      .prepare(`SELECT id FROM users WHERE id = ? AND deleted_at IS NULL`)
+      .bind(userId)
+      .first<{ id: string }>();
     return row ? { userId: row.id } : { error: "not_found" };
   }
   if (email) {
-    const row = await db.prepare(`SELECT id FROM users WHERE email = ?`).bind(email).first<{ id: string }>();
+    const row = await db
+      .prepare(`SELECT id FROM users WHERE email = ? AND deleted_at IS NULL`)
+      .bind(email)
+      .first<{ id: string }>();
     return row ? { userId: row.id } : { error: "not_found" };
   }
   return { error: "invalid_input" };

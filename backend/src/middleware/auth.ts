@@ -9,15 +9,15 @@ export const requireAuth = createMiddleware<{ Bindings: Env; Variables: AppVaria
     if (!token) return c.json({ error: "unauthorized" }, 401);
 
     const row = await c.env.DB.prepare(
-      `SELECT u.id, u.email, u.name, u.is_admin, u.created_at, s.expires_at
+      `SELECT u.id, u.email, u.name, u.is_admin, u.created_at, u.deleted_at, s.expires_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.id = ?`,
     )
       .bind(token)
-      .first<User & { expires_at: string; is_admin: number | boolean }>();
+      .first<User & { expires_at: string; is_admin: number | boolean; deleted_at: string | null }>();
 
-    if (!row || row.expires_at < nowIso()) {
+    if (!row || row.deleted_at || row.expires_at < nowIso()) {
       if (token) {
         await c.env.DB.prepare(`DELETE FROM sessions WHERE id = ?`).bind(token).run();
       }

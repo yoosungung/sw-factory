@@ -96,12 +96,20 @@ authRoutes.post("/register", async (c) => {
   if (!allowed) return c.json({ error: "domain_not_allowed" }, 403);
 
   const existing = await c.env.DB.prepare(
-    `SELECT id, email_verified_at, created_at FROM users WHERE email = ?`,
+    `SELECT id, email_verified_at, deleted_at, created_at FROM users WHERE email = ?`,
   )
     .bind(email)
-    .first<{ id: string; email_verified_at: string | null; created_at: string }>();
+    .first<{
+      id: string;
+      email_verified_at: string | null;
+      deleted_at: string | null;
+      created_at: string;
+    }>();
 
-  if (existing?.email_verified_at) return c.json({ error: "email_taken" }, 409);
+  // Active verified emails are taken; unverified or soft-deleted reuse the same id.
+  if (existing && existing.email_verified_at && !existing.deleted_at) {
+    return c.json({ error: "email_taken" }, 409);
+  }
 
   const password_hash = await hashPassword(password, c.env.SESSION_SECRET);
   const created_at = existing?.created_at ?? nowIso();
@@ -110,7 +118,7 @@ authRoutes.post("/register", async (c) => {
   if (existing) {
     userId = existing.id;
     await c.env.DB.prepare(
-      `UPDATE users SET password_hash = ?, name = ? WHERE id = ?`,
+      `UPDATE users SET password_hash = ?, name = ?, email_verified_at = NULL WHERE id = ?`,
     )
       .bind(password_hash, name, userId)
       .run();
@@ -183,7 +191,7 @@ authRoutes.post("/verify", async (c) => {
 
   const stmts = [
     c.env.DB.prepare(
-      `UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?`,
+      `UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?), deleted_at = NULL WHERE id = ?`,
     ).bind(verifiedAt, row.user_id),
     c.env.DB.prepare(`DELETE FROM email_verification_tokens WHERE user_id = ?`).bind(
       row.user_id,
@@ -224,7 +232,7 @@ authRoutes.post("/resend-verification", async (c) => {
     .bind(email)
     .first<{ id: string; email_verified_at: string | null }>();
 
-  // Avoid account enumeration
+  // Avoid account enumeration; pending verify only (soft-delete rejoin clears verified_at)
   if (!row || row.email_verified_at) {
     return c.json({ ok: true });
   }
@@ -276,13 +284,13 @@ authRoutes.post("/forgot-password", async (c) => {
   if (!email) return c.json({ error: "invalid_input" }, 400);
 
   const row = await c.env.DB.prepare(
-    `SELECT id, email_verified_at FROM users WHERE email = ?`,
+    `SELECT id, email_verified_at, deleted_at FROM users WHERE email = ?`,
   )
     .bind(email)
-    .first<{ id: string; email_verified_at: string | null }>();
+    .first<{ id: string; email_verified_at: string | null; deleted_at: string | null }>();
 
-  // Avoid account enumeration; only verified accounts get a mail
-  if (!row || !row.email_verified_at) {
+  // Avoid account enumeration; only active verified accounts get a mail
+  if (!row || row.deleted_at || !row.email_verified_at) {
     return c.json({ ok: true });
   }
 
@@ -340,15 +348,24 @@ authRoutes.post("/login", async (c) => {
   if (!email || !password) return c.json({ error: "invalid_input" }, 400);
 
   const row = await c.env.DB.prepare(
-    `SELECT id, email, name, is_admin, created_at, password_hash, email_verified_at
+    `SELECT id, email, name, is_admin, created_at, password_hash, email_verified_at, deleted_at
      FROM users WHERE email = ?`,
   )
     .bind(email)
     .first<
-      User & { password_hash: string; is_admin: number | boolean; email_verified_at: string | null }
+      User & {
+        password_hash: string;
+        is_admin: number | boolean;
+        email_verified_at: string | null;
+        deleted_at: string | null;
+      }
     >();
 
   if (!row || !(await verifyPassword(password, row.password_hash, c.env.SESSION_SECRET))) {
+    return c.json({ error: "invalid_credentials" }, 401);
+  }
+
+  if (row.deleted_at) {
     return c.json({ error: "invalid_credentials" }, 401);
   }
 

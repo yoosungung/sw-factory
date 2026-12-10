@@ -26,7 +26,7 @@ export async function resolveMentionUserIds(
       `SELECT u.id, u.name
        FROM users u
        JOIN project_members pm ON pm.user_id = u.id
-       WHERE pm.project_id = ?`,
+       WHERE pm.project_id = ? AND u.deleted_at IS NULL`,
     )
     .bind(projectId)
     .all<{ id: string; name: string }>();

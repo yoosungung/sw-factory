@@ -327,6 +327,8 @@ export function AccountPage({
   const [profileError, setProfileError] = useState("");
   const [securityMsg, setSecurityMsg] = useState("");
   const [securityError, setSecurityError] = useState("");
+  const [leaveConfirm, setLeaveConfirm] = useState("");
+  const [leaveError, setLeaveError] = useState("");
 
   useEffect(() => {
     setName(user.name);
@@ -369,6 +371,16 @@ export function AccountPage({
       setSecurityMsg("Password updated.");
     } catch (err) {
       setSecurityError(err instanceof Error ? err.message : "error");
+    }
+  }
+
+  async function leaveAccount() {
+    setLeaveError("");
+    try {
+      await client.deleteAccount();
+      onLogout();
+    } catch (err) {
+      setLeaveError(err instanceof Error ? err.message : "error");
     }
   }
 
@@ -457,6 +469,32 @@ export function AccountPage({
               <p className="muted">Sign out of this browser session. Device lists are not shown here.</p>
               <button type="button" className="btn-subtle" onClick={onLogout}>
                 Log out
+              </button>
+            </section>
+
+            <section className="account-section danger-block" aria-labelledby="account-danger">
+              <h2 id="account-danger">Danger zone</h2>
+              <p className="muted">
+                Leave this account. Sessions end immediately. Re-register with the same email to
+                reactivate. Type your email to confirm.
+              </p>
+              {leaveError && <p className="error">{leaveError}</p>}
+              <label>
+                Confirm email
+                <input
+                  value={leaveConfirm}
+                  onChange={(e) => setLeaveConfirm(e.target.value)}
+                  placeholder={user.email}
+                  autoComplete="off"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={leaveConfirm.trim().toLowerCase() !== user.email.trim().toLowerCase()}
+                onClick={() => void leaveAccount()}
+              >
+                Leave account
               </button>
             </section>
           </div>
