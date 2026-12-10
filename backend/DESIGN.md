@@ -282,6 +282,7 @@ backend/src/
 | runtime-config · agent_type · project git · Space agent-settings | **구현됨** | A15 |
 | lane/agent_type on `client_members` (Space People) | **구현됨** | A16 |
 | project `mode` + pm `roadmaps` compose | **구현됨** | A17 |
+| Space Details `runtime.org_wiki` + km primary | **구현됨** | A18 |
 | `POST /api/agent/prompts` → `manual_prompt` | **구현됨** | Option A |
 | `GET /api/agent/flow-gates` · comment PATCH | **구현됨** | A8–A9 |
 | 플랫폼 admin · Space 생성 가드 | **구현됨** | M9 |

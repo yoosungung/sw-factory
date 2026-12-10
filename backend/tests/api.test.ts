@@ -2940,21 +2940,6 @@ describe("A15 People/settings → runtime-config", () => {
     expect(setDev.status).toBe(200);
     expect((setDev.json.project as Json).mode).toBe("development");
 
-    const wiki = await request(
-      "/api/projects",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          name: "org-wiki",
-          client_id: clientId,
-          git_repo_url: "https://github.com/example/wiki.git",
-          repo_id: "org-wiki",
-        }),
-      },
-      owner.cookie,
-    );
-    expect(wiki.status).toBe(201);
-
     const ops = await request(
       "/api/projects",
       {
@@ -2993,7 +2978,14 @@ describe("A15 People/settings → runtime-config", () => {
       {
         method: "PUT",
         body: JSON.stringify({
-          runtime: { poll_interval_ms: 5000, pool_size: 2 },
+          runtime: {
+            poll_interval_ms: 5000,
+            pool_size: 2,
+            org_wiki: {
+              git_repo_url: "https://github.com/example/wiki.git",
+              repo_id: "org-wiki",
+            },
+          },
           schedules: [
             {
               id: "pm-check",
@@ -3024,6 +3016,10 @@ describe("A15 People/settings → runtime-config", () => {
     expect(schedules[0].id).toBe("pm-check");
     const repos = composed.json.repos as Json[];
     expect(repos.map((r) => r.id).sort()).toEqual(["app", "crewrp", "ops-svc", "org-wiki"]);
+    expect(repos.find((r) => r.id === "org-wiki")?.git_repo_url).toBe(
+      "https://github.com/example/wiki.git",
+    );
+    expect(repos.find((r) => r.id === "org-wiki")?.project_id).toBeUndefined();
     const agents = composed.json.agents as Json[];
     const pm = agents.find((a) => a.user_id === pmBot.userId);
     expect(pm?.type).toBe("sessions");

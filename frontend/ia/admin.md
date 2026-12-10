@@ -40,8 +40,8 @@ Space/사이트 관리 축소.
 
 ### 3.1 Details — `.../details`
 
-**Layout:** name, description, 저장. 본문(`.settings-form`) max-width **720px**.  
-**API:** `GET/PATCH /api/clients/:id`.  
+**Layout:** name, description, **org-wiki**(`git_repo_url` + optional `repo_id`, 기본 `org-wiki`; km primary). 본문(`.settings-form`) max-width **720px**.  
+**API:** `GET/PATCH /api/clients/:id` + owner는 `PUT .../agent-settings`로 `runtime.org_wiki` 저장(schedules 유지).  
 **Connections:** ← Space hub.
 
 ### 3.2 People — `.../people`
@@ -68,8 +68,8 @@ owner만 멤버 추가/변경/제거 가능. 마지막 owner는 제거할 수 �
 
 ### 3.4 Agent runtime — `.../agent-runtime`
 
-**Layout:** pool 요약; **schedules = 목록 + 상세(1건)** (좌 목록·우 편집; agents=Space sessions 체크, gates=`flow_active`/`in_progress` 체크; Add/Delete — JSON 없음). owner만 저장. 본문 max-width **720px**.  
-**Behavior:** gateway `GET /api/agent/runtime-config` 합성 입력. 손편집 `agents.yaml` 대체. sessions `repo_ids`는 People name/persona ↔ project `repo_id` 매칭(자기 project만); **`km`만 `org-wiki`**.  
+**Layout:** pool 요약; **schedules = 목록 + 상세(1건)** (agents/gates 체크). owner만 저장. 본문 max-width **720px**(schedules wide 960).  
+**Behavior:** gateway runtime-config. org-wiki는 **Details**. Product repos는 Project Details.  
 **API:** `GET/PUT /api/clients/:id/agent-settings` `{ runtime, schedules }`.
 
 ### 3.5 Danger zone — `.../danger`
@@ -143,10 +143,10 @@ Space People와 동일 UX이지만 **Access(role)만** (Lane/Agent는 Space sett
 Space settings:
 
 ```
-Details
+Details          ← + org-wiki URL / repo id (owner save)
 People
 Email domains
-Agent runtime   ← schedules / pool / prompts (owner)
+Agent runtime   ← schedules / pool (owner)
 ───
 Danger zone
 ```

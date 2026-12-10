@@ -102,6 +102,23 @@ export function clientNamesFromRequest(c: {
 
 type RuntimeBlob = Record<string, unknown>;
 
+function orgWikiFromRuntime(runtime: RuntimeBlob): {
+  id: string;
+  git_repo_url: string;
+} | null {
+  const raw = runtime.org_wiki;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const blob = raw as Record<string, unknown>;
+  const url =
+    typeof blob.git_repo_url === "string" ? blob.git_repo_url.trim() : "";
+  if (!url) return null;
+  const idRaw =
+    typeof blob.repo_id === "string" && blob.repo_id.trim()
+      ? blob.repo_id.trim()
+      : "org-wiki";
+  return { id: idRaw.slice(0, 64), git_repo_url: url };
+}
+
 export async function composeRuntimeConfig(
   db: D1Database,
   env: Pick<Env, "PUBLIC_APP_URL">,
@@ -196,6 +213,19 @@ export async function composeRuntimeConfig(
     }
   }
 
+  const orgWiki = orgWikiFromRuntime(runtime);
+  const wikiRepoId = orgWiki?.id ?? "org-wiki";
+  if (orgWiki) {
+    const idx = repos.findIndex((r) => r.id === orgWiki.id);
+    const entry: ComposedAgentsFile["repos"][number] = {
+      id: orgWiki.id,
+      git_repo_url: orgWiki.git_repo_url,
+      client_id: clientIds[0],
+    };
+    if (idx >= 0) repos[idx] = entry;
+    else repos.push(entry);
+  }
+
   const { results: members } = await db
     .prepare(
       `SELECT cm.user_id, cm.lane, cm.agent_type, u.email, u.name
@@ -214,7 +244,7 @@ export async function composeRuntimeConfig(
     }>();
 
   // sessions: own project repo only (repo_id matches agent name or persona).
-  // km exception: primary_repo org-wiki (legacy agents.yaml).
+  // km: Space runtime.org_wiki repo id only.
   type Agg = {
     name: string;
     user_id: string;
@@ -232,7 +262,7 @@ export async function composeRuntimeConfig(
       const isKm = persona === "km" || m.name === "km";
       for (const r of repos) {
         if (isKm) {
-          if (r.id === "org-wiki") matched.add(r.id);
+          if (r.id === wikiRepoId) matched.add(r.id);
         } else if (r.id === m.name || r.id === persona) {
           matched.add(r.id);
         }

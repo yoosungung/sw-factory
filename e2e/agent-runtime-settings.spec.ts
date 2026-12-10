@@ -14,6 +14,14 @@ test("space agent runtime + Space People lane/agent + project git", async ({ pag
   await createSpace(page, space);
 
   await clickEl(page.locator(".sidebar").getByRole("link", { name: "Space settings" }));
+  await expect(page.getByRole("heading", { name: "Details" })).toBeVisible();
+  await fillField(
+    page.locator('label:has-text("Org wiki URL") input'),
+    "https://github.com/example/wiki.git",
+  );
+  await submitForm(page.locator("form.settings-form"));
+  await expect(page.getByText("Saved")).toBeVisible();
+
   await clickEl(page.getByRole("link", { name: "Agent runtime" }));
   await expect(page.getByRole("heading", { name: "Agent runtime" })).toBeVisible();
 
@@ -48,10 +56,15 @@ test("space agent runtime + Space People lane/agent + project git", async ({ pag
   const settings = await page.request.get(`/api/clients/${clientId}/agent-settings`);
   expect(settings.ok()).toBeTruthy();
   const body = (await settings.json()) as {
-    runtime: { pool_size?: number };
+    runtime: {
+      pool_size?: number;
+      org_wiki?: { git_repo_url?: string; repo_id?: string };
+    };
     schedules: Array<{ id: string; cron: string; agents?: string[] }>;
   };
   expect(body.runtime.pool_size).toBe(3);
+  expect(body.runtime.org_wiki?.git_repo_url).toBe("https://github.com/example/wiki.git");
+  expect(body.runtime.org_wiki?.repo_id).toBe("org-wiki");
   expect(body.schedules.some((s) => s.id === "e2e-check" && s.cron === "5 * * * *")).toBeTruthy();
 
   await page.goto(`/clients/${clientId}/settings/people`);

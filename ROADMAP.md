@@ -85,6 +85,7 @@
 | **A15** | People/settings → agents 합성 — `CLIENT_NAMES` + runtime-config; 손편집 yaml 폐기 | `clients.name` UNIQUE·`agent_type`·project git·Space agent-settings·compose API·gateway remote load·settings UI; 테스트·e2e green | done |
 | **A16** | Lane·agent_type Space People SSOT | `client_members`로 이전·project_members에서 제거·runtime-config/UI/MCP 조인; 테스트·e2e green | done |
 | **A17** | Project `mode` + pm `roadmaps` 합성 | `development`\|`operations`\|NULL; runtime-config pm.roadmaps=Space development+git only; Details UI; 테스트 green | done |
+| **A18** | Space `runtime.org_wiki` SSOT | Space **Details** UI·compose upsert·km primary; wiki≠Project; 테스트 green | done |
 
 ## 범위 밖 (Exclude)
 

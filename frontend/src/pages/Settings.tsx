@@ -198,6 +198,8 @@ export function ClientSettingsPage({
   const [agentSchedules, setAgentSchedules] = useState<AgentSchedule[]>([]);
   const [pollIntervalMs, setPollIntervalMs] = useState("3000");
   const [poolSize, setPoolSize] = useState("4");
+  const [orgWikiUrl, setOrgWikiUrl] = useState("");
+  const [orgWikiRepoId, setOrgWikiRepoId] = useState("org-wiki");
 
   async function reload() {
     const [c, m, d, ag] = await Promise.all([
@@ -215,6 +217,19 @@ export function ClientSettingsPage({
     setAgentSchedules(ag.schedules ?? []);
     setPollIntervalMs(String(ag.runtime?.poll_interval_ms ?? 3000));
     setPoolSize(String(ag.runtime?.pool_size ?? 4));
+    const wiki = ag.runtime?.org_wiki;
+    if (wiki && typeof wiki === "object" && !Array.isArray(wiki)) {
+      const w = wiki as { git_repo_url?: unknown; repo_id?: unknown };
+      setOrgWikiUrl(typeof w.git_repo_url === "string" ? w.git_repo_url : "");
+      setOrgWikiRepoId(
+        typeof w.repo_id === "string" && w.repo_id.trim()
+          ? w.repo_id.trim()
+          : "org-wiki",
+      );
+    } else {
+      setOrgWikiUrl("");
+      setOrgWikiRepoId("org-wiki");
+    }
   }
 
   useEffect(() => {
@@ -263,13 +278,46 @@ export function ClientSettingsPage({
               className="settings-form"
               onSubmit={(e) => {
                 e.preventDefault();
-                void client
-                  .patchClient(id, { name, description })
-                  .then((r) => {
-                    setOrg({ ...org, ...r.client });
-                    setMsg("Saved");
-                  })
-                  .catch((err) => setError(err instanceof Error ? err.message : "error"));
+                setError("");
+                setMsg("");
+                void (async () => {
+                  const r = await client.patchClient(id, { name, description });
+                  setOrg({ ...org, ...r.client });
+                  if (isOwner) {
+                    const nextRuntime = { ...agentRuntime };
+                    const url = orgWikiUrl.trim();
+                    if (url) {
+                      nextRuntime.org_wiki = {
+                        git_repo_url: url,
+                        repo_id: orgWikiRepoId.trim() || "org-wiki",
+                      };
+                    } else {
+                      delete nextRuntime.org_wiki;
+                    }
+                    const ag = await client.putClientAgentSettings(id, {
+                      runtime: nextRuntime,
+                    });
+                    setAgentRuntime(ag.runtime);
+                    const wiki = ag.runtime?.org_wiki;
+                    if (wiki && typeof wiki === "object" && !Array.isArray(wiki)) {
+                      const w = wiki as { git_repo_url?: unknown; repo_id?: unknown };
+                      setOrgWikiUrl(
+                        typeof w.git_repo_url === "string" ? w.git_repo_url : "",
+                      );
+                      setOrgWikiRepoId(
+                        typeof w.repo_id === "string" && w.repo_id.trim()
+                          ? w.repo_id.trim()
+                          : "org-wiki",
+                      );
+                    } else {
+                      setOrgWikiUrl("");
+                      setOrgWikiRepoId("org-wiki");
+                    }
+                  }
+                  setMsg("Saved");
+                })().catch((err) =>
+                  setError(err instanceof Error ? err.message : "error"),
+                );
               }}
             >
               <h1>Details</h1>
@@ -281,6 +329,27 @@ export function ClientSettingsPage({
                 Description
                 <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
               </label>
+              <label>
+                Org wiki URL
+                <input
+                  value={orgWikiUrl}
+                  onChange={(e) => setOrgWikiUrl(e.target.value)}
+                  placeholder="https://github.com/org/wiki.git"
+                  disabled={!isOwner}
+                />
+              </label>
+              <label>
+                Org wiki repo id
+                <input
+                  value={orgWikiRepoId}
+                  onChange={(e) => setOrgWikiRepoId(e.target.value)}
+                  placeholder="org-wiki"
+                  disabled={!isOwner}
+                />
+              </label>
+              <p className="muted">
+                Space knowledge repo for km (not a product Project). Owner can edit.
+              </p>
               <button className="btn-primary" type="submit">
                 Save
               </button>
