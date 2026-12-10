@@ -322,31 +322,42 @@ export function AccountPage({
   const [email, setEmail] = useState(user.email);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [msg, setMsg] = useState("");
-  const [error, setError] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [profileMsg, setProfileMsg] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [securityMsg, setSecurityMsg] = useState("");
+  const [securityError, setSecurityError] = useState("");
 
   useEffect(() => {
     setName(user.name);
     setEmail(user.email);
   }, [user]);
 
+  const profileDirty =
+    name.trim() !== user.name.trim() || email.trim().toLowerCase() !== user.email.trim().toLowerCase();
+
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
-    setMsg("");
+    if (!profileDirty) return;
+    setProfileError("");
+    setProfileMsg("");
     try {
       const r = await client.updateProfile({ name: name.trim(), email: email.trim() });
       onUserUpdate(r.user);
-      setMsg("Profile saved.");
+      setProfileMsg("Profile saved.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "error");
+      setProfileError(err instanceof Error ? err.message : "error");
     }
   }
 
   async function savePassword(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
-    setMsg("");
+    setSecurityError("");
+    setSecurityMsg("");
+    if (newPassword !== confirmPassword) {
+      setSecurityError("New password and confirmation do not match.");
+      return;
+    }
     try {
       await client.changePassword({
         current_password: currentPassword,
@@ -354,9 +365,10 @@ export function AccountPage({
       });
       setCurrentPassword("");
       setNewPassword("");
-      setMsg("Password updated.");
+      setConfirmPassword("");
+      setSecurityMsg("Password updated.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "error");
+      setSecurityError(err instanceof Error ? err.message : "error");
     }
   }
 
@@ -372,57 +384,82 @@ export function AccountPage({
           <h1>Account</h1>
         </div>
         <div className="page-scroll">
-        <div className="content-panel settings-form">
-          {error && <p className="error">{error}</p>}
-          {msg && <p className="muted">{msg}</p>}
-          <form onSubmit={(e) => void saveProfile(e)}>
-            <h2 className="section-title">Profile</h2>
-            <label>
-              Name
-              <input value={name} onChange={(e) => setName(e.target.value)} required />
-            </label>
-            <label>
-              Email
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </label>
-            <button type="submit" className="btn-primary">
-              Save profile
-            </button>
-          </form>
-          <form onSubmit={(e) => void savePassword(e)}>
-            <h2 className="section-title">Security</h2>
-            <label>
-              Current password
-              <input
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                required
-              />
-            </label>
-            <label>
-              New password
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                minLength={8}
-                required
-              />
-            </label>
-            <button type="submit" className="btn-primary">
-              Change password
-            </button>
-          </form>
-          <button type="button" className="btn-subtle" onClick={onLogout}>
-            Log out
-          </button>
-        </div>
+          <div className="settings-form">
+            <section className="account-section" aria-labelledby="account-profile">
+              <form onSubmit={(e) => void saveProfile(e)}>
+                <h2 id="account-profile">Profile</h2>
+                {profileError && <p className="error">{profileError}</p>}
+                {profileMsg && <p className="ok">{profileMsg}</p>}
+                <label>
+                  Name
+                  <input value={name} onChange={(e) => setName(e.target.value)} required />
+                </label>
+                <label>
+                  Email
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </label>
+                <button type="submit" className="btn-primary" disabled={!profileDirty}>
+                  Save profile
+                </button>
+              </form>
+            </section>
+
+            <section className="account-section" aria-labelledby="account-security">
+              <form onSubmit={(e) => void savePassword(e)}>
+                <h2 id="account-security">Security</h2>
+                {securityError && <p className="error">{securityError}</p>}
+                {securityMsg && <p className="ok">{securityMsg}</p>}
+                <label>
+                  Current password
+                  <input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    required
+                    autoComplete="current-password"
+                  />
+                </label>
+                <label>
+                  New password
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    minLength={8}
+                    required
+                    autoComplete="new-password"
+                  />
+                </label>
+                <label>
+                  Confirm new password
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    minLength={8}
+                    required
+                    autoComplete="new-password"
+                  />
+                </label>
+                <button type="submit" className="btn-primary">
+                  Change password
+                </button>
+              </form>
+            </section>
+
+            <section className="account-section" aria-labelledby="account-sessions">
+              <h2 id="account-sessions">Sessions</h2>
+              <p className="muted">Sign out of this browser session. Device lists are not shown here.</p>
+              <button type="button" className="btn-subtle" onClick={onLogout}>
+                Log out
+              </button>
+            </section>
+          </div>
         </div>
       </>
     ),
