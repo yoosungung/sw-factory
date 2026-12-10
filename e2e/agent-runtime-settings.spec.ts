@@ -18,18 +18,19 @@ test("space agent runtime + Space People lane/agent + project git", async ({ pag
   await expect(page.getByRole("heading", { name: "Agent runtime" })).toBeVisible();
 
   await fillField(page.locator('label:has-text("pool_size") input'), "3");
-  await clickEl(page.getByRole("button", { name: "Add schedule" }));
-  await fillField(page.locator(".schedule-block").locator('label:has-text("id") input'), "e2e-check");
+  await clickEl(page.getByRole("button", { name: "Add" }));
+  await expect(page.locator(".schedule-detail")).toBeVisible();
+  await fillField(page.locator(".schedule-detail").locator('label:has-text("id") input'), "e2e-check");
   await fillField(
-    page.locator(".schedule-block").locator('label:has-text("cron") input'),
+    page.locator(".schedule-detail").locator('label:has-text("cron") input'),
     "5 * * * *",
   );
   await fillField(
-    page.locator(".schedule-block").locator('label:has-text("agents") input'),
+    page.locator(".schedule-detail").locator('label:has-text("agents") input'),
     "pm",
   );
   await fillField(
-    page.locator(".schedule-block").locator('label:has-text("prompt") textarea'),
+    page.locator(".schedule-detail").locator('label:has-text("prompt") textarea'),
     "e2e schedule prompt",
   );
   await submitForm(page.locator("form.settings-form"));

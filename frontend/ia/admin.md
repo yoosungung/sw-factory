@@ -68,7 +68,7 @@ owner만 멤버 추가/변경/제거 가능. 마지막 owner는 제거할 수 �
 
 ### 3.4 Agent runtime — `.../agent-runtime`
 
-**Layout:** pool 요약; **schedules 전용 UI**(행마다 id·cron·agents·gates·prompt·success_checks, 추가/삭제 — JSON textarea 없음). owner만 저장. 본문 max-width **720px**.  
+**Layout:** pool 요약; **schedules = 목록 + 상세(1건)** (좌 목록·우 편집; Add/Delete — JSON 없음). owner만 저장. 본문 max-width **720px**.  
 **Behavior:** gateway `GET /api/agent/runtime-config` 합성 입력. 손편집 `agents.yaml` 대체. sessions `repo_ids`는 People name/persona ↔ project `repo_id` 매칭(자기 project만); **`km`만 `org-wiki`**.  
 **API:** `GET/PUT /api/clients/:id/agent-settings` `{ runtime, schedules }`.
 

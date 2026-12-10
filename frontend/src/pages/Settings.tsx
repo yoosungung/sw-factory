@@ -289,7 +289,7 @@ export function ClientSettingsPage({
 
           {section === "agent-runtime" && isOwner && (
             <form
-              className="settings-form"
+              className="settings-form settings-form-wide"
               onSubmit={(e) => {
                 e.preventDefault();
                 setError("");

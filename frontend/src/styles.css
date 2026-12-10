@@ -2371,6 +2371,9 @@ select {
   max-width: 720px;
   width: 100%;
 }
+.settings-form.settings-form-wide {
+  max-width: 960px;
+}
 /* Account (no settings side nav): align with .page-header 24px + bottom gutter */
 .page-scroll:not(.settings-main) > .settings-form {
   box-sizing: border-box;
@@ -2425,19 +2428,90 @@ select {
   font-weight: 600;
   line-height: 24px;
 }
-.schedule-block {
+.schedules-split {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-height: 280px;
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: 12px;
+}
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 420px;
+  overflow: auto;
+  border-right: 1px solid var(--color-border-subtle);
+  padding-right: 12px;
+}
+.schedule-list-item {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.schedule-list-item:hover {
+  background: var(--color-background-neutral, rgba(0, 0, 0, 0.04));
+}
+.schedule-list-item.is-selected {
+  background: var(--ds-background-selected, #deebff);
+}
+.schedule-list-id {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.schedule-list-meta {
+  font-size: 11px;
+  line-height: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.schedule-detail {
   display: grid;
   gap: 12px;
-  margin: 0;
-  padding: 12px 0 0;
-  border: 0;
-  border-top: 1px solid var(--color-border-subtle);
+  min-width: 0;
 }
-.schedule-block legend {
-  padding: 0;
-  font-size: 12px;
+.schedule-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.schedule-detail-head h3 {
+  margin: 0;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--color-text-secondary);
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .schedules-split {
+    grid-template-columns: 1fr;
+  }
+  .schedule-list {
+    max-height: 180px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border-subtle);
+    padding-right: 0;
+    padding-bottom: 12px;
+  }
 }
 .ok {
   color: var(--color-status-done);

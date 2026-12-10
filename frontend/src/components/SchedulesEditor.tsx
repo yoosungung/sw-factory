@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { AgentSchedule } from "../api";
 
 function splitCsv(raw: string): string[] | undefined {
@@ -22,6 +23,17 @@ function splitLines(raw: string): string[] | undefined {
 
 function joinLines(parts?: string[]): string {
   return (parts ?? []).join("\n");
+}
+
+function emptySchedule(): AgentSchedule {
+  return {
+    id: "",
+    cron: "0 * * * *",
+    prompt: "",
+    agents: [],
+    gates: [],
+    success_checks: [],
+  };
 }
 
 export function validateSchedules(schedules: AgentSchedule[]): string | null {
@@ -57,19 +69,38 @@ type Props = {
 };
 
 export function SchedulesEditor({ value, onChange }: Props) {
-  function update(index: number, patch: Partial<AgentSchedule>) {
-    onChange(value.map((row, i) => (i === index ? { ...row, ...patch } : row)));
-  }
+  const [selected, setSelected] = useState<number | null>(value.length ? 0 : null);
 
-  function remove(index: number) {
-    onChange(value.filter((_, i) => i !== index));
+  useEffect(() => {
+    if (value.length === 0) {
+      setSelected(null);
+      return;
+    }
+    if (selected === null || selected >= value.length) {
+      setSelected(0);
+    }
+  }, [value.length, selected]);
+
+  const index = selected !== null && selected < value.length ? selected : null;
+  const row = index !== null ? value[index] : null;
+
+  function update(patch: Partial<AgentSchedule>) {
+    if (index === null) return;
+    onChange(value.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   }
 
   function add() {
-    onChange([
-      ...value,
-      { id: "", cron: "0 * * * *", prompt: "", agents: [], gates: [], success_checks: [] },
-    ]);
+    const next = [...value, emptySchedule()];
+    onChange(next);
+    setSelected(next.length - 1);
+  }
+
+  function remove() {
+    if (index === null) return;
+    const next = value.filter((_, i) => i !== index);
+    onChange(next);
+    if (next.length === 0) setSelected(null);
+    else setSelected(Math.min(index, next.length - 1));
   }
 
   return (
@@ -77,74 +108,101 @@ export function SchedulesEditor({ value, onChange }: Props) {
       <div className="schedules-editor-head">
         <h2>Schedules</h2>
         <button type="button" className="btn-subtle sm" onClick={add}>
-          Add schedule
+          Add
         </button>
       </div>
-      {value.length === 0 && <p className="muted">No schedules.</p>}
-      {value.map((row, index) => (
-        <fieldset key={index} className="schedule-block">
-          <legend>
-            #{index + 1}
-            {row.id.trim() ? ` · ${row.id.trim()}` : ""}
-          </legend>
-          <label>
-            id
-            <input
-              value={row.id}
-              onChange={(e) => update(index, { id: e.target.value })}
-              placeholder="pm-checkpoint"
-              required
-            />
-          </label>
-          <label>
-            cron
-            <input
-              value={row.cron}
-              onChange={(e) => update(index, { cron: e.target.value })}
-              placeholder="m h dom mon dow"
-              required
-            />
-          </label>
-          <label>
-            agents (comma)
-            <input
-              value={joinCsv(row.agents)}
-              onChange={(e) => update(index, { agents: splitCsv(e.target.value) })}
-              placeholder="pm"
-            />
-          </label>
-          <label>
-            gates (comma)
-            <input
-              value={joinCsv(row.gates)}
-              onChange={(e) => update(index, { gates: splitCsv(e.target.value) })}
-              placeholder="flow_active"
-            />
-          </label>
-          <label>
-            prompt
-            <textarea
-              rows={4}
-              value={row.prompt}
-              onChange={(e) => update(index, { prompt: e.target.value })}
-              required
-            />
-          </label>
-          <label>
-            success_checks (one per line)
-            <textarea
-              rows={3}
-              value={joinLines(row.success_checks)}
-              onChange={(e) =>
-                update(index, { success_checks: splitLines(e.target.value) })
-              }
-            />
-          </label>
-          <button type="button" className="btn-subtle sm" onClick={() => remove(index)}>
-            Remove
-          </button>
-        </fieldset>
-      ))}
+
+      <div className="schedules-split">
+        <div className="schedule-list" role="listbox" aria-label="Schedules">
+          {value.length === 0 && <p className="muted pad">No schedules yet.</p>}
+          {value.map((item, i) => {
+            const title = item.id.trim() || "Untitled";
+            const agents = (item.agents ?? []).join(", ");
+            return (
+              <button
+                key={i}
+                type="button"
+                role="option"
+                aria-selected={i === index}
+                className={`schedule-list-item${i === index ? " is-selected" : ""}`}
+                onClick={() => setSelected(i)}
+              >
+                <span className="schedule-list-id">{title}</span>
+                <span className="schedule-list-meta muted">
+                  {item.cron.trim() || "—"}
+                  {agents ? ` · ${agents}` : ""}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="schedule-detail">
+          {row && index !== null ? (
+            <>
+              <div className="schedule-detail-head">
+                <h3>{row.id.trim() || "New schedule"}</h3>
+                <button type="button" className="btn-subtle sm" onClick={remove}>
+                  Delete
+                </button>
+              </div>
+              <label>
+                id
+                <input
+                  value={row.id}
+                  onChange={(e) => update({ id: e.target.value })}
+                  placeholder="pm-checkpoint"
+                  required
+                />
+              </label>
+              <label>
+                cron
+                <input
+                  value={row.cron}
+                  onChange={(e) => update({ cron: e.target.value })}
+                  placeholder="m h dom mon dow"
+                  required
+                />
+              </label>
+              <label>
+                agents (comma)
+                <input
+                  value={joinCsv(row.agents)}
+                  onChange={(e) => update({ agents: splitCsv(e.target.value) })}
+                  placeholder="pm"
+                />
+              </label>
+              <label>
+                gates (comma)
+                <input
+                  value={joinCsv(row.gates)}
+                  onChange={(e) => update({ gates: splitCsv(e.target.value) })}
+                  placeholder="flow_active"
+                />
+              </label>
+              <label>
+                prompt
+                <textarea
+                  rows={6}
+                  value={row.prompt}
+                  onChange={(e) => update({ prompt: e.target.value })}
+                  required
+                />
+              </label>
+              <label>
+                success_checks (one per line)
+                <textarea
+                  rows={4}
+                  value={joinLines(row.success_checks)}
+                  onChange={(e) => update({ success_checks: splitLines(e.target.value) })}
+                />
+              </label>
+            </>
+          ) : (
+            <p className="muted pad">Select a schedule or add one.</p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
