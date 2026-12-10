@@ -90,7 +90,8 @@ test("FE3: registered user can update password", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Security" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
   await fillField(page.getByLabel("Current password"), creds.password);
-  await fillField(page.getByLabel("New password"), "password456");
+  // exact: Confirm new password also matches substring "New password"
+  await fillField(page.getByLabel("New password", { exact: true }), "password456");
   await fillField(page.getByLabel("Confirm new password"), "password456");
   await clickEl(page.getByRole("button", { name: "Change password" }));
   await expect(page.getByText("Password updated.")).toBeVisible();
