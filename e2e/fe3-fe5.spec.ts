@@ -86,8 +86,12 @@ test("FE3: registered user can update password", async ({ page }) => {
   const creds = await register(page, { name: "FE3 Pw User" });
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Security" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
   await fillField(page.getByLabel("Current password"), creds.password);
   await fillField(page.getByLabel("New password"), "password456");
+  await fillField(page.getByLabel("Confirm new password"), "password456");
   await clickEl(page.getByRole("button", { name: "Change password" }));
   await expect(page.getByText("Password updated.")).toBeVisible();
 });
