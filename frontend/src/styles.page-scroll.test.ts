@@ -34,6 +34,12 @@ describe("page list scrollport", () => {
     expect(body).toMatch(/min-height:\s*0/);
     expect(body).toMatch(/overflow:\s*hidden/);
   });
+
+  it("Account settings-form matches page-header horizontal gutter and bottom spacing", () => {
+    const body = ruleBody(".page-scroll:not(.settings-main) > .settings-form");
+    expect(body).toMatch(/box-sizing:\s*border-box/);
+    expect(body).toMatch(/padding:\s*0\s+24px\s+24px/);
+  });
 });
 
 describe("chrome icon touch targets", () => {
