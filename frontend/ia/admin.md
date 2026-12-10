@@ -74,7 +74,7 @@ owner만 멤버 추가/변경/제거 가능. 마지막 owner는 제거할 수 �
 
 ### 3.5 Danger zone — `.../danger`
 
-**Layout:** 삭제 확인(이름 재입력).  
+**Layout:** 삭제 확인(이름 재입력). 본문(`.settings-form.danger-block`) max-width **720px**.  
 **API:** `DELETE /api/clients/:id` (CASCADE projects). owner only.
 
 ---
@@ -109,6 +109,7 @@ Space People와 동일 UX이지만 **Access(role)만** (Lane/Agent는 Space sett
 
 ### 4.4 Danger zone — `.../danger`
 
+**Layout:** 삭제 확인(이름 재입력). 본문(`.settings-form.danger-block`) max-width **720px**.  
 **API:** `DELETE /api/projects/:id`. owner only.
 
 ---
