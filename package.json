@@ -51,6 +51,6 @@
     "typescript": "^5.8.2",
     "vite": "^6.2.0",
     "vitest": "~3.2.0",
-    "wrangler": "4.35.0"
+    "wrangler": "4.173.0"
   }
 }

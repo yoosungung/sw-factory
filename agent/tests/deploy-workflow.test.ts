@@ -26,5 +26,7 @@ describe("deploy D1 migrations gate", () => {
     expect(applyIdx).toBeGreaterThan(-1);
     expect(deployIdx).toBeGreaterThan(applyIdx);
     expect(yml).toMatch(/-c wrangler\.jsonc/);
+    expect(yml).toMatch(/wranglerVersion:\s*"4\.173\.0"/);
+    expect(yml).toMatch(/wrangler@4\.173\.0/);
   });
 });
