@@ -2371,6 +2371,11 @@ select {
   max-width: 720px;
   width: 100%;
 }
+/* Account (no settings side nav): align with .page-header 24px + bottom gutter */
+.page-scroll:not(.settings-main) > .settings-form {
+  box-sizing: border-box;
+  padding: 0 24px 24px;
+}
 .settings-form input,
 .settings-form textarea,
 .settings-form select {

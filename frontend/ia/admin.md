@@ -115,7 +115,7 @@ Space People와 동일 UX이지만 **Access(role)만** (Lane/Agent는 Space sett
 
 ## 5. Account — `/account`
 
-계정 프로필. 제목(`h1`) 고정, 본문은 `.page-scroll` + `.settings-form`(~720px). 좌측 settings nav 없음 — Profile / Security / Sessions / Danger zone을 `h2` 섹션으로 한 스크롤에 둔다.
+계정 프로필. 제목(`h1`) 고정, 본문은 `.page-scroll` + `.settings-form`(~720px). 좌측 settings nav 없음 — Profile / Security / Sessions / Danger zone을 `h2` 섹션으로 한 스크롤에 둔다. 본문 거터: `.page-header`와 같은 **24px** 좌·우 + 하단 **24px** (`.page-scroll:not(.settings-main) > .settings-form`).
 
 | 섹션 | 필드 | API |
 | --- | --- | --- |
