@@ -68,7 +68,7 @@ owner만 멤버 추가/변경/제거 가능. 마지막 owner는 제거할 수 �
 
 ### 3.4 Agent runtime — `.../agent-runtime`
 
-**Layout:** pool 요약; **schedules = 목록 + 상세(1건)** — Agents/Gates 모두 체크+이름+회색설명 **한 줄**(Gates는 2행). owner만 저장. 본문 max-width **720px**(schedules wide 960).  
+**Layout:** pool 요약; **schedules = 목록 + 상세(1건)** — `agents`(체크+이름 가로)·`gates`(체크+이름+설명 한 줄×2), 제목은 필드와 같이 소문자. owner만 저장. 본문 max-width **720px**(schedules wide 960).  
 **Behavior:** gateway runtime-config. org-wiki는 **Details**. Product repos는 Project Details.  
 **API:** `GET/PUT /api/clients/:id/agent-settings` `{ runtime, schedules }`.
 

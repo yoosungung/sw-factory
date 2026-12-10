@@ -50,7 +50,7 @@ describe("SchedulesEditor helpers", () => {
 });
 
 describe("SchedulesEditor agents/gates layout", () => {
-  it("agents are name-only checks; gates show name+desc on one line each", () => {
+  it("agents are name-only; gates keep desc; titles are lowercase", () => {
     const rows = [
       {
         id: "pm-check",
@@ -66,40 +66,47 @@ describe("SchedulesEditor agents/gates layout", () => {
       { id: "km", label: "km", hint: "lane km" },
     ];
     const { rerender } = render(
-      <SchedulesEditor
-        value={current}
-        onChange={(next) => {
-          current = next;
-        }}
-        agentOptions={opts}
-      />,
+      <div className="settings-form">
+        <SchedulesEditor
+          value={current}
+          onChange={(next) => {
+            current = next;
+          }}
+          agentOptions={opts}
+        />
+      </div>,
     );
 
-    expect(screen.getByText(/lane pm/i)).toBeTruthy();
+    expect(screen.getByText("agents")).toBeTruthy();
+    expect(screen.getByText("gates")).toBeTruthy();
+    expect(screen.queryByText(/lane pm/i)).toBeNull();
     expect(screen.getByText(/활성 플로우/)).toBeTruthy();
-    expect(screen.getByText(/In Progress 티켓/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /pm/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "pm" }));
     rerender(
-      <SchedulesEditor
-        value={current}
-        onChange={(next) => {
-          current = next;
-        }}
-        agentOptions={opts}
-      />,
+      <div className="settings-form">
+        <SchedulesEditor
+          value={current}
+          onChange={(next) => {
+            current = next;
+          }}
+          agentOptions={opts}
+        />
+      </div>,
     );
     expect(current[0]?.agents).toEqual(["pm"]);
 
     fireEvent.click(screen.getByRole("checkbox", { name: /flow_active/i }));
     rerender(
-      <SchedulesEditor
-        value={current}
-        onChange={(next) => {
-          current = next;
-        }}
-        agentOptions={opts}
-      />,
+      <div className="settings-form">
+        <SchedulesEditor
+          value={current}
+          onChange={(next) => {
+            current = next;
+          }}
+          agentOptions={opts}
+        />
+      </div>,
     );
     expect(current[0]?.gates).toEqual(["flow_active"]);
   });

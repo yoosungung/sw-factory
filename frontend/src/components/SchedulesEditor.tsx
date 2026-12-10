@@ -195,10 +195,10 @@ export function SchedulesEditor({ value, onChange, agentOptions = [] }: Props) {
                 />
               </label>
               <div className="schedule-filters">
-                <div className="schedule-filter-row">
-                  <span className="schedule-filter-label">Agents</span>
+                <div className="schedule-filter-block">
+                  <div className="schedule-filter-title">agents</div>
                   {agentOptions.length === 0 ? (
-                    <span className="muted schedule-filter-hint">No sessions agents</span>
+                    <p className="muted schedule-filter-empty">No sessions agents</p>
                   ) : (
                     <div className="schedule-filter-opts" role="group" aria-label="agents">
                       {agentOptions.map((opt) => {
@@ -220,26 +220,23 @@ export function SchedulesEditor({ value, onChange, agentOptions = [] }: Props) {
                                 })
                               }
                             />
-                            <span className="schedule-filter-name">{opt.label}</span>
-                            {opt.hint ? (
-                              <span className="muted schedule-filter-hint">{opt.hint}</span>
-                            ) : null}
+                            <span>{opt.label}</span>
                           </label>
                         );
                       })}
                     </div>
                   )}
                   {(row.agents ?? []).some((a) => !knownAgentIds.has(a)) && (
-                    <span className="muted schedule-filter-hint">
-                      +
+                    <p className="muted schedule-filter-empty">
+                      Unknown:{" "}
                       {(row.agents ?? [])
                         .filter((a) => !knownAgentIds.has(a))
                         .join(", ")}
-                    </span>
+                    </p>
                   )}
                 </div>
-                <div className="schedule-gates">
-                  <span className="schedule-filter-label">Gates</span>
+                <div className="schedule-filter-block">
+                  <div className="schedule-filter-title">gates</div>
                   <div className="schedule-gate-list" role="group" aria-label="gates">
                     {GATE_OPTIONS.map((opt) => {
                       const on = (row.gates ?? []).includes(opt.id);
@@ -266,12 +263,12 @@ export function SchedulesEditor({ value, onChange, agentOptions = [] }: Props) {
                       );
                     })}
                     {(row.gates ?? []).some((g) => !KNOWN_GATES.has(g)) && (
-                      <span className="muted schedule-filter-hint">
-                        +
+                      <p className="muted schedule-filter-empty">
+                        Unknown:{" "}
                         {(row.gates ?? [])
                           .filter((g) => !KNOWN_GATES.has(g))
                           .join(", ")}
-                      </span>
+                      </p>
                     )}
                   </div>
                 </div>
