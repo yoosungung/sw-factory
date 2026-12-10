@@ -6,6 +6,7 @@ import { AccountPage, type ChromeFn } from "./Personal";
 
 const updateProfileApi = vi.fn();
 const changePasswordApi = vi.fn();
+const deleteAccountApi = vi.fn();
 
 vi.mock("../api", () => ({
   client: {
@@ -13,6 +14,7 @@ vi.mock("../api", () => ({
     projects: async () => ({ projects: [] }),
     updateProfile: (...args: unknown[]) => updateProfileApi(...args),
     changePassword: (...args: unknown[]) => changePasswordApi(...args),
+    deleteAccount: (...args: unknown[]) => deleteAccountApi(...args),
   },
 }));
 
@@ -43,14 +45,16 @@ describe("AccountPage", () => {
   beforeEach(() => {
     updateProfileApi.mockResolvedValue({ user: { ...user, name: "Dev Renamed" } });
     changePasswordApi.mockResolvedValue({ ok: true });
+    deleteAccountApi.mockResolvedValue({ ok: true });
   });
 
-  it("separates Profile, Security, and Sessions sections under settings-form", () => {
+  it("separates Profile, Security, Sessions, and Danger zone under settings-form", () => {
     const { container } = renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Account" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Profile" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Security" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Sessions" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Danger zone" })).toBeInTheDocument();
     expect(container.querySelector(".page-scroll .settings-form")).toBeTruthy();
     expect(container.querySelector(".content-panel")).toBeNull();
   });
@@ -111,5 +115,19 @@ describe("AccountPage", () => {
     const sessions = screen.getByRole("heading", { name: "Sessions" }).closest("section");
     expect(sessions).toBeTruthy();
     expect(sessions!.querySelector('button[type="button"]')?.textContent).toMatch(/Log out/i);
+  });
+
+  it("requires typed email before Leave account and then logs out", async () => {
+    const onLogout = vi.fn();
+    renderPage(vi.fn(), onLogout);
+    const leave = screen.getByRole("button", { name: "Leave account" });
+    expect(leave).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Confirm email"), {
+      target: { value: "dev@example.com" },
+    });
+    expect(leave).not.toBeDisabled();
+    fireEvent.click(leave);
+    await waitFor(() => expect(deleteAccountApi).toHaveBeenCalled());
+    expect(onLogout).toHaveBeenCalled();
   });
 });

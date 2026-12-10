@@ -279,6 +279,78 @@ describe("auth", () => {
     });
     expect(res.status).toBe(401);
   });
+
+  it("soft-deletes account, blocks login/me/search, reactivates same id on register+verify", async () => {
+    const a = await register("LeaveSearchAdmin", { admin: true });
+    const leaver = await register("LeaveMe");
+    const leaveId = leaver.userId;
+
+    const left = await request("/api/users/me", { method: "DELETE" }, leaver.cookie);
+    expect(left.status).toBe(200);
+    expect(left.json.ok).toBe(true);
+
+    const meGone = await request("/api/auth/me", {}, leaver.cookie);
+    expect(meGone.status).toBe(401);
+
+    const loginBlocked = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: leaver.email, password: "password123" }),
+    });
+    expect(loginBlocked.status).toBe(401);
+
+    const search = await request(
+      `/api/users/search?q=${encodeURIComponent(leaver.email.slice(0, 8))}`,
+      {},
+      a.cookie,
+    );
+    expect(search.status).toBe(200);
+    const ids = ((search.json.users as Json[]) ?? []).map((u) => u.id);
+    expect(ids).not.toContain(leaveId);
+
+    const adminList = await request("/api/admin/users", {}, a.cookie);
+    expect(adminList.status).toBe(200);
+    const adminIds = ((adminList.json.users as Json[]) ?? []).map((u) => u.id);
+    expect(adminIds).not.toContain(leaveId);
+
+    const pending = await request("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        email: leaver.email,
+        password: "password999",
+        name: "LeaveMeAgain",
+      }),
+    });
+    expect(pending.status).toBe(201);
+    expect((pending.json.user as Json).id).toBe(leaveId);
+    expect(pending.json.pending_verification).toBe(true);
+
+    const cookie = await verifyLatestToken(leaveId);
+    const me = await request("/api/auth/me", {}, cookie);
+    expect(me.status).toBe(200);
+    expect((me.json.user as Json).id).toBe(leaveId);
+    expect((me.json.user as Json).name).toBe("LeaveMeAgain");
+
+    const loginOk = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: leaver.email, password: "password999" }),
+    });
+    expect(loginOk.status).toBe(200);
+  });
+
+  it("rejects soft-delete when caller is the last platform admin", async () => {
+    const only = await register("SoleAdmin", { admin: true });
+    const admins = await env.DB.prepare(
+      `SELECT id FROM users WHERE is_admin = 1 AND deleted_at IS NULL`,
+    ).all<{ id: string }>();
+    for (const row of admins.results ?? []) {
+      if (row.id !== only.userId) {
+        await env.DB.prepare(`UPDATE users SET is_admin = 0 WHERE id = ?`).bind(row.id).run();
+      }
+    }
+    const denied = await request("/api/users/me", { method: "DELETE" }, only.cookie);
+    expect(denied.status).toBe(400);
+    expect(denied.json.error).toBe("last_admin");
+  });
 });
 
 describe("clients", () => {

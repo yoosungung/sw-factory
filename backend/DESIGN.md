@@ -105,7 +105,7 @@ erDiagram
 
 | 테이블 | 핵심 |
 | --- | --- |
-| `users` | `id` UUID, `email` UNIQUE, `password_hash`, `name`, `is_admin` 0\|1 |
+| `users` | `id` UUID, `email` UNIQUE, `password_hash`, `name`, `is_admin` 0\|1, `deleted_at` soft-leave |
 | `sessions` | opaque cookie `id`, `user_id`, `expires_at` |
 | `clients` | `name`, `description`, `created_by` + `client_members`(role) |
 | `projects` | `client_id` NOT NULL + `project_members`(role ∈ {owner, member}; optional `lane` ∈ {pm,ta,qa,aa,km,developer,mm}) |
@@ -151,9 +151,10 @@ erDiagram
 | `POST /api/auth/reset-password` | `{ token, new_password }` |
 | `POST /api/auth/logout` | |
 | `GET /api/auth/me`, `PATCH /api/users/me` | name/email. `user.is_admin` |
+| `DELETE /api/users/me` | soft-delete(`deleted_at`)+세션 삭제; 마지막 admin → `last_admin` |
 | `POST /api/auth/password` | `{ current_password, new_password }` |
-| `GET /api/users/search?q=` | name/email 타입어헤드. `q` ≥ 2, `limit` ≤ 20 |
-| `GET /api/admin/users`, `PATCH /api/admin/users/:id` | 플랫폼 admin만. `{ is_admin }` |
+| `GET /api/users/search?q=` | name/email 타입어헤드(`deleted_at IS NULL`). `q` ≥ 2, `limit` ≤ 20 |
+| `GET /api/admin/users`, `PATCH /api/admin/users/:id` | 플랫폼 admin만. `{ is_admin }`; soft-deleted 제외 |
 | `GET /api/search?q=` | 멤버십 범위 Issues/Projects/Spaces |
 
 ### 4.2 Clients

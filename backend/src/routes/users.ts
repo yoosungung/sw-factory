@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { Env, AppVariables, User } from "../env";
+import { clearSessionCookie, nowIso } from "../lib/crypto";
 import { requireAuth } from "../middleware/auth";
 
 export const userRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>();
@@ -28,7 +29,8 @@ userRoutes.get("/search", async (c) => {
   const rows = await c.env.DB.prepare(
     `SELECT id, email, name
      FROM users
-     WHERE email LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\'
+     WHERE deleted_at IS NULL
+       AND (email LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')
      ORDER BY name COLLATE NOCASE
      LIMIT ?`,
   )
@@ -52,7 +54,9 @@ userRoutes.patch("/me", async (c) => {
     email = body.email.trim().toLowerCase();
     if (!email || !email.includes("@")) return c.json({ error: "invalid_input" }, 400);
     if (email !== user.email) {
-      const taken = await c.env.DB.prepare(`SELECT id FROM users WHERE email = ? AND id != ?`)
+      const taken = await c.env.DB.prepare(
+        `SELECT id FROM users WHERE email = ? AND id != ? AND deleted_at IS NULL`,
+      )
         .bind(email, user.id)
         .first();
       if (taken) return c.json({ error: "email_taken" }, 409);
@@ -66,4 +70,24 @@ userRoutes.patch("/me", async (c) => {
   const updated: User = { ...user, name, email };
   c.set("user", updated);
   return c.json({ user: publicUser(updated) });
+});
+
+userRoutes.delete("/me", async (c) => {
+  const user = c.get("user");
+
+  if (user.is_admin) {
+    const owners = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM users WHERE is_admin = 1 AND deleted_at IS NULL`,
+    ).first<{ n: number }>();
+    if ((owners?.n ?? 0) <= 1) return c.json({ error: "last_admin" }, 400);
+  }
+
+  const deletedAt = nowIso();
+  await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE users SET deleted_at = ? WHERE id = ?`).bind(deletedAt, user.id),
+    c.env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(user.id),
+  ]);
+
+  c.header("Set-Cookie", clearSessionCookie());
+  return c.json({ ok: true });
 });

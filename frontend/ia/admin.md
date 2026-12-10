@@ -110,13 +110,16 @@ PM 배정: factory-mcp `list_project_members` → `lane`.
 
 ## 5. Account — `/account`
 
-계정 프로필. 제목(`h1`) 고정, 본문은 `.page-scroll` + `.settings-form`(~720px). 좌측 settings nav 없음 — Profile / Security / Sessions를 `h2` 섹션으로 한 스크롤에 둔다.
+계정 프로필. 제목(`h1`) 고정, 본문은 `.page-scroll` + `.settings-form`(~720px). 좌측 settings nav 없음 — Profile / Security / Sessions / Danger zone을 `h2` 섹션으로 한 스크롤에 둔다.
 
 | 섹션 | 필드 | API |
 | --- | --- | --- |
 | Profile | name, email · dirty 전 Save 비활성 · 섹션별 `.ok`/`.error` | `GET /api/auth/me`, `PATCH /api/users/me` |
 | Security | current + new + confirm · `minLength≥8` · 성공 시 필드 클리어 | `POST /api/auth/password` |
 | Sessions | 현재 세션 Log out만(목록 Defer) | logout |
+| Danger zone | email 타이핑 confirm → Leave account · soft-delete | `DELETE /api/users/me` |
+
+**Leave account:** `users.deleted_at` soft-delete + 세션 전량 폐기. 재가입(같은 email register+verify)은 같은 `users.id` 재활성. 마지막 플랫폼 admin은 거부(`last_admin`). Hard-delete / TTL purge / 멤버십·콘텐츠 재배정은 Non-goal.
 
 **넣지 않음:** 2FA, API tokens, 알림 설정, LDAP, 본인 `is_admin` 변경 (Exclude).
 
@@ -160,7 +163,7 @@ ARCHITECTURE·[backend/DESIGN.md](../../backend/DESIGN.md) 승격 현황:
 1. Client/Project **members CRUD** REST — **승격 완료** (ARCHITECTURE §4 / M6)
 2. `assignee_id`, `due_at`, `priority`, `version` — **승격 완료** (ARCHITECTURE §3, §4 / M6)
 3. 티켓 삭제 권한 가드 (작성자 or owner) — **승격 완료** (ARCHITECTURE §1.7 / M6)
-4. `PATCH /api/users/me`, password change — **구현됨**
+4. `PATCH /api/users/me`, password change, `DELETE /api/users/me` soft-leave — **구현됨**
 5. 플랫폼 `is_admin` · Space 생성 가드 · `/api/admin/users` — **구현됨** (M9)
 6. People 초대 `email`/`user_id` + `GET /api/users/search` 타입어헤드 — **구현됨**
 7. People 디렉터리 `GET /api/people` — 설계 검토

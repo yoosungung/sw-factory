@@ -20,7 +20,11 @@ export function App() {
   if (user === undefined) return <div className="empty">Loading…</div>;
 
   async function logout() {
-    await client.logout();
+    try {
+      await client.logout();
+    } catch {
+      // Session may already be cleared (e.g. soft-delete leave).
+    }
     setUser(null);
     navigate("/login");
   }
