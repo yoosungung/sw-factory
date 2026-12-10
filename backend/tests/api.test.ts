@@ -2845,16 +2845,18 @@ describe("A15 People/settings → runtime-config", () => {
 
   it("stores agent_type, project git, agent-settings and composes runtime-config", async () => {
     const owner = await register("RtOwner", { admin: true });
-    const bot = await register("PmBot");
+    const pmBot = await register("PmBot");
+    const appBot = await register("app");
+    const kmBot = await register("km");
     const spaceName = `RtSpace_${crypto.randomUUID().slice(0, 8)}`;
     const clientId = await createClient(owner.cookie, spaceName);
 
-    const addBot = await request(
+    const addPm = await request(
       `/api/clients/${clientId}/members`,
       {
         method: "POST",
         body: JSON.stringify({
-          user_id: bot.userId,
+          user_id: pmBot.userId,
           role: "member",
           lane: "pm",
           agent_type: "sessions",
@@ -2862,9 +2864,39 @@ describe("A15 People/settings → runtime-config", () => {
       },
       owner.cookie,
     );
-    expect(addBot.status).toBe(201);
-    expect((addBot.json.member as Json).agent_type).toBe("sessions");
-    expect((addBot.json.member as Json).lane).toBe("pm");
+    expect(addPm.status).toBe(201);
+    expect((addPm.json.member as Json).agent_type).toBe("sessions");
+    expect((addPm.json.member as Json).lane).toBe("pm");
+
+    const addApp = await request(
+      `/api/clients/${clientId}/members`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          user_id: appBot.userId,
+          role: "member",
+          lane: null,
+          agent_type: "sessions",
+        }),
+      },
+      owner.cookie,
+    );
+    expect(addApp.status).toBe(201);
+
+    const addKm = await request(
+      `/api/clients/${clientId}/members`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          user_id: kmBot.userId,
+          role: "member",
+          lane: "km",
+          agent_type: "sessions",
+        }),
+      },
+      owner.cookie,
+    );
+    expect(addKm.status).toBe(201);
 
     const proj = await request(
       "/api/projects",
@@ -2884,6 +2916,77 @@ describe("A15 People/settings → runtime-config", () => {
       "https://github.com/example/app.git",
     );
     expect((proj.json.project as Json).repo_id).toBe("app");
+    expect((proj.json.project as Json).mode ?? null).toBeNull();
+
+    const badMode = await request(
+      `/api/projects/${(proj.json.project as Json).id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ mode: "staging" }),
+      },
+      owner.cookie,
+    );
+    expect(badMode.status).toBe(400);
+    expect(badMode.json.error).toBe("invalid_mode");
+
+    const setDev = await request(
+      `/api/projects/${(proj.json.project as Json).id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ mode: "development" }),
+      },
+      owner.cookie,
+    );
+    expect(setDev.status).toBe(200);
+    expect((setDev.json.project as Json).mode).toBe("development");
+
+    const wiki = await request(
+      "/api/projects",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "org-wiki",
+          client_id: clientId,
+          git_repo_url: "https://github.com/example/wiki.git",
+          repo_id: "org-wiki",
+        }),
+      },
+      owner.cookie,
+    );
+    expect(wiki.status).toBe(201);
+
+    const ops = await request(
+      "/api/projects",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "ops-svc",
+          client_id: clientId,
+          git_repo_url: "https://github.com/example/ops.git",
+          repo_id: "ops-svc",
+          mode: "operations",
+        }),
+      },
+      owner.cookie,
+    );
+    expect(ops.status).toBe(201);
+    expect((ops.json.project as Json).mode).toBe("operations");
+
+    const otherDev = await request(
+      "/api/projects",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "crewrp",
+          client_id: clientId,
+          git_repo_url: "https://github.com/example/crewrp.git",
+          repo_id: "crewrp",
+          mode: "development",
+        }),
+      },
+      owner.cookie,
+    );
+    expect(otherDev.status).toBe(201);
 
     const settings = await request(
       `/api/clients/${clientId}/agent-settings`,
@@ -2920,12 +3023,28 @@ describe("A15 People/settings → runtime-config", () => {
     const schedules = (composed.json.settings as Json).schedules as Json[];
     expect(schedules[0].id).toBe("pm-check");
     const repos = composed.json.repos as Json[];
-    expect(repos.some((r) => r.id === "app")).toBe(true);
+    expect(repos.map((r) => r.id).sort()).toEqual(["app", "crewrp", "ops-svc", "org-wiki"]);
     const agents = composed.json.agents as Json[];
-    const pm = agents.find((a) => a.user_id === bot.userId);
+    const pm = agents.find((a) => a.user_id === pmBot.userId);
     expect(pm?.type).toBe("sessions");
     expect(pm?.persona).toBe("pm");
-    expect(pm?.primary_repo ?? (pm?.repo_ids as string[] | undefined)?.[0]).toBe("app");
+    expect(pm?.repo_ids).toBeUndefined();
+    expect(pm?.primary_repo).toBeUndefined();
+    expect(
+      ((pm?.roadmaps as Json[] | undefined) ?? []).map((r) => r.repo_id).sort(),
+    ).toEqual(["app", "crewrp"]);
+    const appAgent = agents.find((a) => a.user_id === appBot.userId);
+    expect(appAgent?.type).toBe("sessions");
+    expect(appAgent?.persona).toBe("app");
+    expect(appAgent?.repo_ids).toEqual(["app"]);
+    expect(appAgent?.primary_repo).toBe("app");
+    expect(appAgent?.roadmaps).toBeUndefined();
+    const km = agents.find((a) => a.user_id === kmBot.userId);
+    expect(km?.type).toBe("sessions");
+    expect(km?.persona).toBe("km");
+    expect(km?.repo_ids).toEqual(["org-wiki"]);
+    expect(km?.primary_repo).toBe("org-wiki");
+    expect(km?.roadmaps).toBeUndefined();
   });
 });
 

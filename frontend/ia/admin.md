@@ -68,8 +68,8 @@ owner만 멤버 추가/변경/제거 가능. 마지막 owner는 제거할 수 �
 
 ### 3.4 Agent runtime — `.../agent-runtime`
 
-**Layout:** pool/debounce 요약, prompts(접힌 기본), schedules 목록(cron·agents·prompt). owner만 저장. 본문 max-width **720px**.  
-**Behavior:** gateway `GET /api/agent/runtime-config` 합성 입력. 손편집 `agents.yaml` 대체.  
+**Layout:** pool 요약; **schedules 전용 UI**(행마다 id·cron·agents·gates·prompt·success_checks, 추가/삭제 — JSON textarea 없음). owner만 저장. 본문 max-width **720px**.  
+**Behavior:** gateway `GET /api/agent/runtime-config` 합성 입력. 손편집 `agents.yaml` 대체. sessions `repo_ids`는 People name/persona ↔ project `repo_id` 매칭(자기 project만); **`km`만 `org-wiki`**.  
 **API:** `GET/PUT /api/clients/:id/agent-settings` `{ runtime, schedules }`.
 
 ### 3.5 Danger zone — `.../danger`
@@ -85,8 +85,8 @@ Project settings (Details / People).
 
 ### 4.1 Details — `.../details`
 
-**Layout:** name, description, parent Space(client) 표시·변경(대상 Space 멤버십 필요), optional **git_repo_url** / **repo_id**(agent catalog). 본문(`.settings-form`) max-width **720px**.  
-**API:** `GET/PATCH /api/projects/:id` (`git_repo_url`, `repo_id`).
+**Layout:** name, description, parent Space(client) 표시·변경(대상 Space 멤버십 필요), optional **git_repo_url** / **repo_id**(agent catalog), **mode**(미설정/개발/운영 → `null`/`development`/`operations`; pm roadmaps는 개발만). 본문(`.settings-form`) max-width **720px**.  
+**API:** `GET/PATCH /api/projects/:id` (`git_repo_url`, `repo_id`, `mode`).
 
 ### 4.2 People — `.../people`
 

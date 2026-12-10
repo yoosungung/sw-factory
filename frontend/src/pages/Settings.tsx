@@ -13,6 +13,11 @@ import {
   type User,
 } from "../api";
 import { initials } from "../components/issue/IssuePanel";
+import {
+  normalizeSchedules,
+  SchedulesEditor,
+  validateSchedules,
+} from "../components/SchedulesEditor";
 import { UserSearchField, type UserHit } from "../components/UserSearchField";
 
 const MEMBER_LANES: MemberLane[] = ["pm", "ta", "qa", "aa", "km", "developer", "mm"];
@@ -191,7 +196,6 @@ export function ClientSettingsPage({
   const [domainDraft, setDomainDraft] = useState("");
   const [agentRuntime, setAgentRuntime] = useState<Record<string, unknown>>({});
   const [agentSchedules, setAgentSchedules] = useState<AgentSchedule[]>([]);
-  const [schedulesText, setSchedulesText] = useState("[]");
   const [pollIntervalMs, setPollIntervalMs] = useState("3000");
   const [poolSize, setPoolSize] = useState("4");
 
@@ -209,7 +213,6 @@ export function ClientSettingsPage({
     setEmailDomains(d.domains);
     setAgentRuntime(ag.runtime ?? {});
     setAgentSchedules(ag.schedules ?? []);
-    setSchedulesText(JSON.stringify(ag.schedules ?? [], null, 2));
     setPollIntervalMs(String(ag.runtime?.poll_interval_ms ?? 3000));
     setPoolSize(String(ag.runtime?.pool_size ?? 4));
   }
@@ -289,15 +292,14 @@ export function ClientSettingsPage({
               className="settings-form"
               onSubmit={(e) => {
                 e.preventDefault();
-                let schedules: AgentSchedule[];
-                try {
-                  const parsed = JSON.parse(schedulesText) as unknown;
-                  if (!Array.isArray(parsed)) throw new Error("schedules must be an array");
-                  schedules = parsed as AgentSchedule[];
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : "invalid schedules JSON");
+                setError("");
+                setMsg("");
+                const invalid = validateSchedules(agentSchedules);
+                if (invalid) {
+                  setError(invalid);
                   return;
                 }
+                const schedules = normalizeSchedules(agentSchedules);
                 const runtime = {
                   ...agentRuntime,
                   poll_interval_ms: Number(pollIntervalMs) || 3000,
@@ -308,7 +310,6 @@ export function ClientSettingsPage({
                   .then((r) => {
                     setAgentRuntime(r.runtime);
                     setAgentSchedules(r.schedules);
-                    setSchedulesText(JSON.stringify(r.schedules, null, 2));
                     setMsg("Saved");
                   })
                   .catch((err) => setError(err instanceof Error ? err.message : "error"));
@@ -330,17 +331,7 @@ export function ClientSettingsPage({
                 pool_size
                 <input value={poolSize} onChange={(e) => setPoolSize(e.target.value)} />
               </label>
-              <label>
-                schedules (JSON)
-                <textarea
-                  rows={12}
-                  value={schedulesText}
-                  onChange={(e) => setSchedulesText(e.target.value)}
-                />
-              </label>
-              {agentSchedules.length > 0 && (
-                <p className="muted">{agentSchedules.length} schedule(s) loaded.</p>
-              )}
+              <SchedulesEditor value={agentSchedules} onChange={setAgentSchedules} />
               <button className="btn-primary" type="submit">
                 Save
               </button>
@@ -570,6 +561,7 @@ export function ProjectSettingsPage({
   const [description, setDescription] = useState("");
   const [gitRepoUrl, setGitRepoUrl] = useState("");
   const [repoId, setRepoId] = useState("");
+  const [mode, setMode] = useState<"" | "development" | "operations">("");
   const [inviteUserId, setInviteUserId] = useState("");
   const [inviteRole, setInviteRole] = useState<"owner" | "member">("member");
   const [confirmName, setConfirmName] = useState("");
@@ -587,6 +579,7 @@ export function ProjectSettingsPage({
     setDescription(p.project.description);
     setGitRepoUrl(p.project.git_repo_url ?? "");
     setRepoId(p.project.repo_id ?? "");
+    setMode(p.project.mode ?? "");
     const [m, c, cm, st] = await Promise.all([
       client.projectMembers(id),
       client.getClient(p.project.client_id),
@@ -654,11 +647,13 @@ export function ProjectSettingsPage({
                     description,
                     git_repo_url: gitRepoUrl.trim() || null,
                     repo_id: repoId.trim() || null,
+                    mode: mode === "" ? null : mode,
                   })
                   .then((r) => {
                     setProject({ ...project, ...r.project });
                     setGitRepoUrl(r.project.git_repo_url ?? "");
                     setRepoId(r.project.repo_id ?? "");
+                    setMode(r.project.mode ?? "");
                     setMsg("Saved");
                   })
                   .catch((err) => setError(err instanceof Error ? err.message : "error"));
@@ -677,6 +672,22 @@ export function ProjectSettingsPage({
                 Space
                 <input value={org?.name ?? ""} disabled />
               </label>
+              <label>
+                Mode
+                <select
+                  value={mode}
+                  onChange={(e) =>
+                    setMode(e.target.value as "" | "development" | "operations")
+                  }
+                >
+                  <option value="">미설정</option>
+                  <option value="development">개발</option>
+                  <option value="operations">운영</option>
+                </select>
+              </label>
+              <p className="muted">
+                pm roadmaps include Space projects set to 개발 only.
+              </p>
               <label>
                 Git repo URL
                 <input

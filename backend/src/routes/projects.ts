@@ -7,6 +7,7 @@ import {
   seedStatusStatements,
   type StatusInput,
 } from "../lib/statuses";
+import { parseProjectMode } from "../lib/project-mode";
 import { resolveUserId } from "../lib/users";
 import {
   getClientMembership,
@@ -37,7 +38,7 @@ projectRoutes.use("/projects", requireAuth);
 projectRoutes.get("/projects", async (c) => {
   const user = c.get("user");
   const clientId = c.req.query("client_id");
-  let sql = `SELECT p.id, p.client_id, p.name, p.description, p.created_by, p.created_at, pm.role
+  let sql = `SELECT p.id, p.client_id, p.name, p.description, p.git_repo_url, p.repo_id, p.mode, p.created_by, p.created_at, pm.role
      FROM projects p
      JOIN project_members pm ON pm.project_id = p.id
      WHERE pm.user_id = ?`;
@@ -60,10 +61,14 @@ projectRoutes.post("/projects", async (c) => {
     client_id?: string;
     git_repo_url?: string | null;
     repo_id?: string | null;
+    mode?: string | null;
   }>();
   const name = body.name?.trim();
   const clientId = body.client_id?.trim();
   if (!name || !clientId) return c.json({ error: "invalid_input" }, 400);
+  const modeParsed = parseProjectMode(body.mode);
+  if (!modeParsed.ok) return c.json({ error: "invalid_mode" }, 400);
+  const mode = modeParsed.mode === undefined ? null : modeParsed.mode;
 
   const clientRole = await getClientMembership(c.env.DB, clientId, user.id);
   if (!clientRole) return c.json({ error: "forbidden" }, 403);
@@ -82,9 +87,9 @@ projectRoutes.post("/projects", async (c) => {
 
   await c.env.DB.batch([
     c.env.DB.prepare(
-      `INSERT INTO projects (id, client_id, name, description, git_repo_url, repo_id, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, clientId, name, description, git_repo_url, repo_id, user.id, created_at),
+      `INSERT INTO projects (id, client_id, name, description, git_repo_url, repo_id, mode, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, clientId, name, description, git_repo_url, repo_id, mode, user.id, created_at),
     c.env.DB.prepare(
       `INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, 'owner')`,
     ).bind(id, user.id),
@@ -100,6 +105,7 @@ projectRoutes.post("/projects", async (c) => {
         description,
         git_repo_url,
         repo_id,
+        mode,
         created_by: user.id,
         created_at,
         role: "owner",
@@ -116,7 +122,7 @@ projectRoutes.get("/projects/:id", async (c) => {
   if (!role) return c.json({ error: "forbidden" }, 403);
 
   const project = await c.env.DB.prepare(
-    `SELECT id, client_id, name, description, git_repo_url, repo_id, created_by, created_at
+    `SELECT id, client_id, name, description, git_repo_url, repo_id, mode, created_by, created_at
      FROM projects WHERE id = ?`,
   )
     .bind(id)
@@ -137,9 +143,13 @@ projectRoutes.patch("/projects/:id", async (c) => {
     client_id?: string;
     git_repo_url?: string | null;
     repo_id?: string | null;
+    mode?: string | null;
   }>();
+  const modeParsed = parseProjectMode(body.mode);
+  if (!modeParsed.ok) return c.json({ error: "invalid_mode" }, 400);
+
   const project = await c.env.DB.prepare(
-    `SELECT id, client_id, name, description, git_repo_url, repo_id, created_by, created_at
+    `SELECT id, client_id, name, description, git_repo_url, repo_id, mode, created_by, created_at
      FROM projects WHERE id = ?`,
   )
     .bind(id)
@@ -150,6 +160,7 @@ projectRoutes.patch("/projects/:id", async (c) => {
       description: string;
       git_repo_url: string | null;
       repo_id: string | null;
+      mode: string | null;
       created_by: string;
       created_at: string;
     }>();
@@ -178,12 +189,14 @@ projectRoutes.patch("/projects/:id", async (c) => {
       : body.repo_id === null
         ? null
         : body.repo_id.trim() || null;
+  const mode =
+    modeParsed.mode === undefined ? project.mode : modeParsed.mode;
 
   await c.env.DB.prepare(
-    `UPDATE projects SET name = ?, description = ?, client_id = ?, git_repo_url = ?, repo_id = ?
+    `UPDATE projects SET name = ?, description = ?, client_id = ?, git_repo_url = ?, repo_id = ?, mode = ?
      WHERE id = ?`,
   )
-    .bind(name, description, clientId, git_repo_url, repo_id, id)
+    .bind(name, description, clientId, git_repo_url, repo_id, mode, id)
     .run();
 
   return c.json({
@@ -194,6 +207,7 @@ projectRoutes.patch("/projects/:id", async (c) => {
       client_id: clientId,
       git_repo_url,
       repo_id,
+      mode,
       role,
     },
   });

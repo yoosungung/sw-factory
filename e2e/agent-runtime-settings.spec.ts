@@ -18,6 +18,20 @@ test("space agent runtime + Space People lane/agent + project git", async ({ pag
   await expect(page.getByRole("heading", { name: "Agent runtime" })).toBeVisible();
 
   await fillField(page.locator('label:has-text("pool_size") input'), "3");
+  await clickEl(page.getByRole("button", { name: "Add schedule" }));
+  await fillField(page.locator(".schedule-block").locator('label:has-text("id") input'), "e2e-check");
+  await fillField(
+    page.locator(".schedule-block").locator('label:has-text("cron") input'),
+    "5 * * * *",
+  );
+  await fillField(
+    page.locator(".schedule-block").locator('label:has-text("agents") input'),
+    "pm",
+  );
+  await fillField(
+    page.locator(".schedule-block").locator('label:has-text("prompt") textarea'),
+    "e2e schedule prompt",
+  );
   await submitForm(page.locator("form.settings-form"));
   await expect(page.getByText("Saved")).toBeVisible();
 
@@ -30,8 +44,12 @@ test("space agent runtime + Space People lane/agent + project git", async ({ pag
 
   const settings = await page.request.get(`/api/clients/${clientId}/agent-settings`);
   expect(settings.ok()).toBeTruthy();
-  const body = (await settings.json()) as { runtime: { pool_size?: number } };
+  const body = (await settings.json()) as {
+    runtime: { pool_size?: number };
+    schedules: Array<{ id: string; cron: string; agents?: string[] }>;
+  };
   expect(body.runtime.pool_size).toBe(3);
+  expect(body.schedules.some((s) => s.id === "e2e-check" && s.cron === "5 * * * *")).toBeTruthy();
 
   await page.goto(`/clients/${clientId}/settings/people`);
   await expect(page.getByRole("heading", { name: "People" })).toBeVisible();

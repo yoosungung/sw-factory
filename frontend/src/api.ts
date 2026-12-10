@@ -27,6 +27,8 @@ export type Client = {
   role?: "owner" | "member";
 };
 
+export type ProjectMode = "development" | "operations";
+
 export type Project = {
   id: string;
   client_id: string;
@@ -34,6 +36,7 @@ export type Project = {
   description: string;
   git_repo_url?: string | null;
   repo_id?: string | null;
+  mode?: ProjectMode | null;
   created_by: string;
   created_at: string;
   role?: "owner" | "member";
@@ -254,6 +257,7 @@ export const client = {
     client_id: string;
     git_repo_url?: string | null;
     repo_id?: string | null;
+    mode?: ProjectMode | null;
   }) =>
     api<{ project: Project }>("/api/projects", { method: "POST", body: JSON.stringify(body) }),
   project: (id: string) => api<{ project: Project }>(`/api/projects/${id}`),
@@ -265,6 +269,7 @@ export const client = {
       client_id?: string;
       git_repo_url?: string | null;
       repo_id?: string | null;
+      mode?: ProjectMode | null;
     },
   ) =>
     api<{ project: Project }>(`/api/projects/${id}`, {

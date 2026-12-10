@@ -46,6 +46,7 @@ export type ComposedAgentsFile = {
     workspace?: string;
     primary_repo?: string;
     repo_ids?: string[];
+    roadmaps?: Array<{ repo_id: string }>;
   }>;
 };
 
@@ -164,7 +165,7 @@ export async function composeRuntimeConfig(
   const placeholders = clientIds.map(() => "?").join(", ");
   const { results: projects } = await db
     .prepare(
-      `SELECT id, client_id, name, git_repo_url, repo_id
+      `SELECT id, client_id, name, git_repo_url, repo_id, mode
        FROM projects WHERE client_id IN (${placeholders})`,
     )
     .bind(...clientIds)
@@ -174,9 +175,11 @@ export async function composeRuntimeConfig(
       name: string;
       git_repo_url: string | null;
       repo_id: string | null;
+      mode: string | null;
     }>();
 
   const repos: ComposedAgentsFile["repos"] = [];
+  const pmRoadmaps: Array<{ repo_id: string }> = [];
   for (const p of projects ?? []) {
     const url = p.git_repo_url?.trim();
     if (!url) continue;
@@ -188,6 +191,9 @@ export async function composeRuntimeConfig(
       client_id: p.client_id,
       project_id: p.id,
     });
+    if (p.mode === "development") {
+      pmRoadmaps.push({ repo_id: id });
+    }
   }
 
   const { results: members } = await db
@@ -207,9 +213,8 @@ export async function composeRuntimeConfig(
       name: string;
     }>();
 
-  // Attach all Space repos to sessions personas (Space-scoped agents).
-  const allRepoIds = repos.map((r) => r.id);
-
+  // sessions: own project repo only (repo_id matches agent name or persona).
+  // km exception: primary_repo org-wiki (legacy agents.yaml).
   type Agg = {
     name: string;
     user_id: string;
@@ -222,18 +227,30 @@ export async function composeRuntimeConfig(
   for (const m of members ?? []) {
     const type = m.agent_type === "sessions" ? "sessions" : "human";
     const persona = m.lane?.trim() || m.name;
+    const matched = new Set<string>();
+    if (type === "sessions") {
+      const isKm = persona === "km" || m.name === "km";
+      for (const r of repos) {
+        if (isKm) {
+          if (r.id === "org-wiki") matched.add(r.id);
+        } else if (r.id === m.name || r.id === persona) {
+          matched.add(r.id);
+        }
+      }
+    }
     byUser.set(m.user_id, {
       name: m.name,
       user_id: m.user_id,
       email: m.email,
       persona,
       type,
-      repo_ids: new Set(type === "sessions" ? allRepoIds : []),
+      repo_ids: matched,
     });
   }
 
   const agents: ComposedAgentsFile["agents"] = [...byUser.values()].map((a) => {
     const repo_ids = [...a.repo_ids];
+    const isPm = a.type === "sessions" && (a.persona === "pm" || a.name === "pm");
     return {
       name: a.name,
       user_id: a.user_id,
@@ -244,6 +261,7 @@ export async function composeRuntimeConfig(
         a.type === "sessions" ? `/data/workspaces/${a.persona}` : undefined,
       primary_repo: repo_ids[0],
       repo_ids: repo_ids.length ? repo_ids : undefined,
+      roadmaps: isPm && pmRoadmaps.length ? pmRoadmaps : undefined,
     };
   });
 

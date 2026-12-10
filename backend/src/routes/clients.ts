@@ -181,7 +181,7 @@ clientRoutes.get("/clients/:id/projects", async (c) => {
   if (!role) return c.json({ error: "forbidden" }, 403);
 
   const { results } = await c.env.DB.prepare(
-    `SELECT p.id, p.client_id, p.name, p.description, p.created_by, p.created_at, pm.role
+    `SELECT p.id, p.client_id, p.name, p.description, p.git_repo_url, p.repo_id, p.mode, p.created_by, p.created_at, pm.role
      FROM projects p
      JOIN project_members pm ON pm.project_id = p.id
      WHERE p.client_id = ? AND pm.user_id = ?
