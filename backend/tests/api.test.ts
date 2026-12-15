@@ -3042,6 +3042,120 @@ describe("A15 People/settings → runtime-config", () => {
     expect(km?.primary_repo).toBe("org-wiki");
     expect(km?.roadmaps).toBeUndefined();
   });
+
+  it("merges multi-Space runtime (max/min) and schedules by id", async () => {
+    const owner = await register("MergeOwner", { admin: true });
+    const nameA = `MergeA_${crypto.randomUUID().slice(0, 8)}`;
+    const nameB = `MergeB_${crypto.randomUUID().slice(0, 8)}`;
+    const idA = await createClient(owner.cookie, nameA);
+    const idB = await createClient(owner.cookie, nameB);
+
+    const putA = await request(
+      `/api/clients/${idA}/agent-settings`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          runtime: {
+            pool_size: 4,
+            max_active_per_persona: 1,
+            debounce_ms: 2000,
+            poll_interval_ms: 5000,
+            success_checks: ["a"],
+          },
+          schedules: [
+            {
+              id: "pm-checkpoint",
+              cron: "5,20,35,50 * * * *",
+              prompt: "checkpoint",
+              agents: ["pm"],
+              gates: ["flow_active"],
+            },
+          ],
+        }),
+      },
+      owner.cookie,
+    );
+    expect(putA.status).toBe(200);
+
+    const putB = await request(
+      `/api/clients/${idB}/agent-settings`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          runtime: {
+            pool_size: 12,
+            max_active_per_persona: 4,
+            debounce_ms: 1000,
+            poll_interval_ms: 3000,
+            success_checks: ["a", "b"],
+          },
+          schedules: [
+            {
+              id: "pm-checkpoint",
+              cron: "5,20,35,50 * * * *",
+              prompt: "checkpoint",
+              agents: ["pm", "ta"],
+              gates: ["in_progress"],
+              success_checks: ["s1"],
+            },
+            {
+              id: "km-wiki",
+              cron: "30 23 * * *",
+              prompt: "wiki",
+              agents: ["km"],
+            },
+          ],
+        }),
+      },
+      owner.cookie,
+    );
+    expect(putB.status).toBe(200);
+
+    const composed = await request(
+      `/api/agent/runtime-config?client_names=${encodeURIComponent(nameA)}&client_names=${encodeURIComponent(nameB)}`,
+      {},
+      owner.cookie,
+    );
+    expect(composed.status).toBe(200);
+    const settings = composed.json.settings as Json;
+    expect(settings.client_ids).toEqual([idA, idB]);
+    expect(settings.pool_size).toBe(12);
+    expect(settings.max_active_per_persona).toBe(4);
+    expect(settings.debounce_ms).toBe(1000);
+    expect(settings.poll_interval_ms).toBe(3000);
+    expect(settings.success_checks).toEqual(["a", "b"]);
+    const schedules = settings.schedules as Json[];
+    expect(schedules.map((s) => s.id)).toEqual(["pm-checkpoint", "km-wiki"]);
+    expect(schedules[0].agents).toEqual(["pm", "ta"]);
+    expect(schedules[0].gates).toEqual(["flow_active", "in_progress"]);
+    expect(schedules[0].success_checks).toEqual(["s1"]);
+
+    const clash = await request(
+      `/api/clients/${idB}/agent-settings`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          schedules: [
+            {
+              id: "pm-checkpoint",
+              cron: "0 * * * *",
+              prompt: "checkpoint",
+              agents: ["pm"],
+            },
+          ],
+        }),
+      },
+      owner.cookie,
+    );
+    expect(clash.status).toBe(200);
+    const bad = await request(
+      `/api/agent/runtime-config?client_names=${encodeURIComponent(nameA)},${encodeURIComponent(nameB)}`,
+      {},
+      owner.cookie,
+    );
+    expect(bad.status).toBe(400);
+    expect(bad.json.error).toBe("schedule_conflict");
+  });
 });
 
 

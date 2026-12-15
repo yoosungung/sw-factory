@@ -208,7 +208,7 @@ erDiagram
 | --- | --- |
 | `GET /api/agent/events` | `after_id`, `limit`, optional `client_ids`; 세션 필수; mutate append는 tickets/comments 경로 |
 | `GET /api/agent/flow-gates` | `{ in_progress, flow_active }` EXISTS; optional `client_ids` Space 스코프; 세션 필수 |
-| `GET /api/agent/runtime-config` | `client_names` → People/settings 합성 AgentsFile (A15) |
+| `GET /api/agent/runtime-config` | `client_names` → People/settings 합성 AgentsFile (A15). 다중 Space: runtime max/min·schedules `id` 병합(`schedule_conflict`) |
 | `POST /api/agent/prompts` | `{ project_id, target, prompt, ticket_id? }` → `manual_prompt` append(`client_id`); 호출자·target project member |
 | `POST /api/agent/hitl-mail` | `{ to, subject, text, from? }` → `HITL_EMAIL`(`send_email` 바인딩) 발송; 세션 필수 |
 

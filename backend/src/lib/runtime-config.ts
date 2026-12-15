@@ -102,6 +102,156 @@ export function clientNamesFromRequest(c: {
 
 type RuntimeBlob = Record<string, unknown>;
 
+export type ScheduleRow = NonNullable<
+  ComposedAgentsFile["settings"]["schedules"]
+>[number];
+
+const RUNTIME_MAX_KEYS = [
+  "pool_size",
+  "max_active_per_persona",
+  "max_queue_per_persona",
+] as const;
+
+const RUNTIME_MIN_KEYS = ["debounce_ms", "poll_interval_ms"] as const;
+
+function uniqueStrings(parts: Array<string | undefined>): string[] | undefined {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of parts) {
+    if (typeof raw !== "string") continue;
+    const s = raw.trim();
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s);
+  }
+  return out.length ? out : undefined;
+}
+
+/** Multi-Space runtime merge: capacity=max, intervals=min; else last-wins (+ unions). */
+export function mergeRuntimeBlobs(
+  acc: RuntimeBlob,
+  next: RuntimeBlob,
+): RuntimeBlob {
+  const out: RuntimeBlob = { ...acc };
+  for (const [key, value] of Object.entries(next)) {
+    if (value === undefined) continue;
+    const prev = out[key];
+    if (
+      (RUNTIME_MAX_KEYS as readonly string[]).includes(key) &&
+      typeof value === "number" &&
+      typeof prev === "number"
+    ) {
+      out[key] = Math.max(prev, value);
+      continue;
+    }
+    if (
+      (RUNTIME_MIN_KEYS as readonly string[]).includes(key) &&
+      typeof value === "number" &&
+      typeof prev === "number"
+    ) {
+      out[key] = Math.min(prev, value);
+      continue;
+    }
+    if (key === "success_checks" && Array.isArray(value)) {
+      const prevList = Array.isArray(prev) ? (prev as unknown[]) : [];
+      out[key] =
+        uniqueStrings([
+          ...prevList.map((x) => (typeof x === "string" ? x : undefined)),
+          ...value.map((x) => (typeof x === "string" ? x : undefined)),
+        ]) ?? [];
+      continue;
+    }
+    if (
+      key === "prompts" &&
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value)
+    ) {
+      const prevObj =
+        prev && typeof prev === "object" && !Array.isArray(prev)
+          ? (prev as Record<string, unknown>)
+          : {};
+      out[key] = { ...prevObj, ...(value as Record<string, unknown>) };
+      continue;
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * Same schedule `id` across Spaces → one row.
+ * cron/prompt must match; agents/gates/success_checks are unions (gates AND).
+ */
+export function mergeSchedulesById(
+  rows: ScheduleRow[],
+):
+  | { ok: true; schedules: ScheduleRow[] }
+  | { ok: false; error: "schedule_conflict" } {
+  const order: string[] = [];
+  const byId = new Map<string, ScheduleRow>();
+
+  for (const raw of rows) {
+    if (!raw || typeof raw !== "object") continue;
+    const id = typeof raw.id === "string" ? raw.id.trim() : "";
+    if (!id) continue;
+    const cron = typeof raw.cron === "string" ? raw.cron.trim() : "";
+    const prompt = typeof raw.prompt === "string" ? raw.prompt.trim() : "";
+    if (!cron || !prompt) continue;
+
+    const incoming: ScheduleRow = {
+      id,
+      cron,
+      prompt,
+      agents: uniqueStrings(raw.agents ?? []),
+      gates: uniqueStrings(raw.gates ?? []),
+      success_checks: uniqueStrings(raw.success_checks ?? []),
+    };
+
+    const existing = byId.get(id);
+    if (!existing) {
+      order.push(id);
+      byId.set(id, incoming);
+      continue;
+    }
+    if (existing.cron !== incoming.cron || existing.prompt !== incoming.prompt) {
+      return { ok: false, error: "schedule_conflict" };
+    }
+    byId.set(id, {
+      id,
+      cron: existing.cron,
+      prompt: existing.prompt,
+      agents: uniqueStrings([
+        ...(existing.agents ?? []),
+        ...(incoming.agents ?? []),
+      ]),
+      gates: uniqueStrings([
+        ...(existing.gates ?? []),
+        ...(incoming.gates ?? []),
+      ]),
+      success_checks: uniqueStrings([
+        ...(existing.success_checks ?? []),
+        ...(incoming.success_checks ?? []),
+      ]),
+    });
+  }
+
+  return {
+    ok: true,
+    schedules: order.map((id) => {
+      const s = byId.get(id)!;
+      return {
+        id: s.id,
+        cron: s.cron,
+        prompt: s.prompt,
+        ...(s.agents ? { agents: s.agents } : {}),
+        ...(s.gates ? { gates: s.gates } : {}),
+        ...(s.success_checks ? { success_checks: s.success_checks } : {}),
+      };
+    }),
+  };
+}
+
 function orgWikiFromRuntime(runtime: RuntimeBlob): {
   id: string;
   git_repo_url: string;
@@ -128,7 +278,7 @@ export async function composeRuntimeConfig(
   }
 
   const clientIds: string[] = [];
-  const schedules: ComposedAgentsFile["settings"]["schedules"] = [];
+  const scheduleAcc: ScheduleRow[] = [];
   let runtime: RuntimeBlob = {};
 
   for (const name of opts.clientNames) {
@@ -160,20 +310,24 @@ export async function composeRuntimeConfig(
     if (settings) {
       try {
         const r = JSON.parse(settings.runtime_json || "{}") as RuntimeBlob;
-        runtime = { ...runtime, ...r };
+        runtime = mergeRuntimeBlobs(runtime, r);
       } catch {
         /* ignore */
       }
       try {
-        const s = JSON.parse(settings.schedules_json || "[]") as NonNullable<
-          ComposedAgentsFile["settings"]["schedules"]
-        >;
-        if (Array.isArray(s)) schedules.push(...s);
+        const s = JSON.parse(settings.schedules_json || "[]") as ScheduleRow[];
+        if (Array.isArray(s)) scheduleAcc.push(...s);
       } catch {
         /* ignore */
       }
     }
   }
+
+  const mergedSchedules = mergeSchedulesById(scheduleAcc);
+  if (!mergedSchedules.ok) {
+    return { ok: false, error: mergedSchedules.error, status: 400 };
+  }
+  const schedules = mergedSchedules.schedules;
 
   const placeholders = clientIds.map(() => "?").join(", ");
   const { results: projects } = await db
