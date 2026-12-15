@@ -28,6 +28,7 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `deploy/personas/`                                    | persona MEMORY·skills·rules (`_default`+overlay)    | `deploy/personas/`                                                 |
 | `scripts/`                                            | native 로컬 스택 (`local:run`/`local:stop`/`local:run:remote-ticket`, Docker 아님) | `scripts/`                                                         |
 | `scripts/macos/`                                      | macOS LaunchAgents (cursor+gateway KeepAlive·HEAD·새벽 재기동) · [macos/README.md](scripts/macos/README.md) | `scripts/macos/`                                                   |
+| `scripts/linux/`                                      | Linux systemd `--user` (동등 KeepAlive·HEAD·새벽 reconcile) · [linux/README.md](scripts/linux/README.md) | `scripts/linux/`                                                   |
 
 
 규칙:
@@ -55,7 +56,7 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 
 ## 3. Status
 
-M0–M12 · FE0–FE9 완료. Agent: A0–A11·A13–A18 완료 (A12 mm planned). UX: UX0–UX5 완료 ([frontend/ia/menus.md](frontend/ia/menus.md)).  
+M0–M12 · FE0–FE9 완료. Agent: A0–A11·A13–A20 완료 (A12 mm planned). UX: UX0–UX5 완료 ([frontend/ia/menus.md](frontend/ia/menus.md)).  
 로컬: `npm install` 후 `npm run local:run` (native) 또는 `npm run db:migrate:local && npm run dev`. 중지: `npm run local:stop`.  
 테스트: npm test · E2E: npm run test:e2e ([e2e/DESIGN.md](e2e/DESIGN.md)).  
 디버그: [.vscode/launch.json](.vscode/launch.json) — Run and Debug → **Debug All**.  

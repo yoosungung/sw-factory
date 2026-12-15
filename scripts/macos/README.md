@@ -2,6 +2,8 @@
 
 Native cursor + gateway를 **로그인 세션 LaunchAgent**로 등록한다. 프로세스 크래시 시 launchd가 재기동한다 (`KeepAlive`, `ThrottleInterval=15`).
 
+Linux 동등물: [../linux/README.md](../linux/README.md) (`systemd --user`).
+
 추가로:
 
 - **`git-head-watch`** — `git rev-parse HEAD` 폴링, pull/checkout 등으로 HEAD가 바뀌면 cursor+gateway 재기동 (자동 `git pull` 없음).
@@ -39,8 +41,9 @@ tail -f .tools/local-logs/daily-restart.launchd.out.log
 | 항목 | 값 |
 |------|-----|
 | 시각 | `SWF_DAILY_RESTART_HOUR` / `SWF_DAILY_RESTART_MINUTE` (기본 `4` / `0`, **로컬 타임존**) |
-| 동작 | `restart-launchagents.sh` — sticky 비움 → cursor → gateway kickstart |
-| 비동작 | 이미 ack된 outbox 재배달 없음 · 쿠키 갱신 없음 |
+| 동작 | (A19) `reconcile-agent-workspaces.sh` → `restart-launchagents.sh` (sticky 비움 → cursor → gateway) |
+| reconcile | `CLIENT_NAMES`→runtime-config(또는 yaml) sessions에 번들·쿠키·repos; 로그인 실패는 soft-continue |
+| 비동작 | 이미 ack된 outbox 재배달 없음 · factory **유저 생성**은 안 함(A20) · `RECONCILE_ON_DAILY=0`이면 reconcile 생략 |
 
 시각 바꾸려면:
 
@@ -146,7 +149,8 @@ EOF
 |------|------|
 | `run-cursor.sh` / `run-gateway.sh` | `.env` 로드 후 cursor=`tsx`; gateway=native bin 우선·tsx 폴백 |
 | `watch-git-head.sh` | HEAD 폴링 → restart |
-| `daily-restart.sh` | 캘린더 틱 → restart |
+| `daily-restart.sh` | 캘린더 틱 → reconcile(A19) → restart |
+| `../reconcile-agent-workspaces.sh` | runtime-config/yaml sessions → workspace 시드(쿠키·repos) |
 | `install-launchagents.sh` | plist 생성·bootstrap (cursor/gateway/git-head-watch/daily-restart) |
 | `restart-launchagents.sh` | sticky 비움 + kickstart -k (cursor→gateway; watcher/daily 제외) |
 | `uninstall-launchagents.sh` | bootout + plist 삭제 |

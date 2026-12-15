@@ -3,7 +3,7 @@
 Space/Project settings·People을 **멤버십 모델**(`owner`\|`member`)로 구현한다.  
 플랫폼 권한은 `users.is_admin` **한 비트**만 — 계정별 CRUD 매트릭스·플러그인·전역 settings·PAT는 Exclude.
 
-관리 UI는 **빈 stub 금지**. owner가 아니면 읽기 전용 또는 메뉴 숨김. Create space·`/admin`은 `is_admin`만.
+관리 UI는 **빈 stub 금지**. owner가 아니면 읽기 전용 또는 메뉴 숨김. Create space(`/`·`/spaces`)·`/admin`은 `is_admin`만.
 
 ---
 
@@ -16,7 +16,7 @@ Space/Project settings·People을 **멤버십 모델**(`owner`\|`member`)로 구
 | Space/Project 이름·설명 수정 | — | ✓ | ✓ | ✓ |
 | People 초대·역할 변경·제거 | — | — | ✓ | ✓ (owner인 Space) |
 | Space/Project 삭제 | — | — | ✓ | ✓ (owner인 Space) |
-| `/admin` 계정 목록·is_admin·agent CRUD | — | — | — | ✓ |
+| `/admin` 계정 목록·is_admin·agent CRUD·봇 암호 | — | — | — | ✓ |
 | Account 본인 프로필 | ✓ | ✓ | ✓ | ✓ |
 
 \*이슈 삭제는 **작성자(`created_by`) 본인 또는 프로젝트 `owner`만** 가능 (ARCHITECTURE §1.7 계약).
@@ -25,12 +25,12 @@ Space/Project settings·People을 **멤버십 모델**(`owner`\|`member`)로 구
 
 ## 2. Platform admin — `/admin`
 
-**Layout:** Top nav(사이드바 없음). 제목·Create space·**Create agent** 툴바는 `.page-header`에 고정, Users 테이블은 `.page-scroll`(`.main` overflow hidden 유지)로 세로 스크롤. 컬럼: name, email, kind, is_admin, created_at + admin 토글; agent 행은 Edit/Delete.  
-**Behavior:** 비admin → `/`. 마지막 admin 강등 시 에러 표시. Create space → `POST /api/clients` 후 hub. **Create agent** → name/email/password(≥8) → `POST /api/admin/users` (`account_kind=agent`, 즉시 verified). Kind 전환(Make agent / Make human). agent Edit → name/email/password(optional). Delete → soft-delete + 멤버십 제거(human 삭제 버튼 없음). 기존 sessions 멤버는 마이그레이션으로 `account_kind=agent` 백필.  
-**API:** `GET/POST/PATCH/DELETE /api/admin/users[/:id]`, `POST /api/clients`.  
+**Layout:** Top nav(사이드바 없음). 제목·**Create agent**·**Rotate bot password** 툴바는 `.page-header`에 고정, Users 테이블은 `.page-scroll`(`.main` overflow hidden 유지)로 세로 스크롤. 컬럼: name, email, kind, is_admin, created_at + admin 토글; agent 행은 Edit/Delete.  
+**Behavior:** 비admin → `/`. 마지막 admin 강등 시 에러 표시. Space 생성은 `/`·`/spaces`만(여기 없음). **Create agent** → name/email만 → `POST /api/admin/users` (`account_kind=agent`, 공유 봇 암호·즉시 verified). **Rotate bot password** → 새 암호(≥8) → `POST /api/admin/agent-bot-password` → 응답 평문 **한 번만** 표시(복사 후 gateway/`PERSONA_PASSWORD` 갱신 안내). Kind 전환(Make agent / Make human; agent 전환 시 공유 암호 적용). agent Edit → name/email만(암호 필드 없음). Delete → soft-delete + 멤버십 제거(human 삭제 버튼 없음).  
+**API:** `GET/POST/PATCH/DELETE /api/admin/users[/:id]`, `POST /api/admin/agent-bot-password`.  
 **Connections:** Avatar ▾ **Admin**.
 
-시드 계정: `.dev.vars` `ADMIN_EMAIL` / `ADMIN_PASSWORD` (로컬 기본 `admin@localhost`).
+시드 계정: `.dev.vars` `ADMIN_EMAIL` / `ADMIN_PASSWORD` (로컬 기본 `admin@localhost`). 공유 봇 암호: `PERSONA_PASSWORD`(gateway와 동일 값).
 
 ---
 

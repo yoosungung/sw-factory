@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { client, type User } from "../api";
 import { initials } from "../components/issue/IssuePanel";
 
@@ -10,20 +10,20 @@ export function AdminPage({
   user: User;
   chrome: (opts: { children: React.ReactNode }) => React.ReactNode;
 }) {
-  const navigate = useNavigate();
   const [users, setUsers] = useState<User[]>([]);
   const [error, setError] = useState("");
-  const [spaceName, setSpaceName] = useState("");
   const [busy, setBusy] = useState(false);
 
   const [agentName, setAgentName] = useState("");
   const [agentEmail, setAgentEmail] = useState("");
-  const [agentPassword, setAgentPassword] = useState("");
+
+  const [rotatePassword, setRotatePassword] = useState("");
+  const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
+  const [rotateUpdated, setRotateUpdated] = useState<number | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
-  const [editPassword, setEditPassword] = useState("");
 
   async function reload() {
     const r = await client.adminUsers();
@@ -40,7 +40,6 @@ export function AdminPage({
     setEditingId(u.id);
     setEditName(u.name);
     setEditEmail(u.email);
-    setEditPassword("");
     setError("");
   }
 
@@ -55,52 +54,32 @@ export function AdminPage({
             <h1>Admin</h1>
           </div>
           {error && <p className="error">{error}</p>}
-          <form
-            className="toolbar"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const name = spaceName.trim();
-              if (!name) return;
-              setBusy(true);
-              void client
-                .createClient({ name })
-                .then((r) => navigate(`/clients/${r.client.id}`))
-                .catch((err) => {
-                  setError(err instanceof Error ? err.message : "error");
-                  setBusy(false);
-                });
-            }}
-          >
-            <input
-              aria-label="New space name"
-              placeholder="New space name"
-              value={spaceName}
-              onChange={(e) => setSpaceName(e.target.value)}
-              required
-            />
-            <button className="btn-primary" type="submit" disabled={busy}>
-              Create space
-            </button>
-          </form>
+          {revealedPassword && (
+            <p className="ok" role="status">
+              Bot password updated for {rotateUpdated ?? 0} agent(s). Copy now
+              (shown once), then set gateway/Worker{" "}
+              <code>PERSONA_PASSWORD</code>:{" "}
+              <code aria-label="Revealed bot password">{revealedPassword}</code>
+            </p>
+          )}
           <form
             className="toolbar"
             onSubmit={(e) => {
               e.preventDefault();
               const name = agentName.trim();
               const email = agentEmail.trim();
-              if (!name || !email || agentPassword.length < 8) return;
+              if (!name || !email) return;
               setBusy(true);
+              setError("");
               void client
                 .createAdminUser({
                   name,
                   email,
-                  password: agentPassword,
                   account_kind: "agent",
                 })
                 .then(() => {
                   setAgentName("");
                   setAgentEmail("");
-                  setAgentPassword("");
                   return reload();
                 })
                 .catch((err) => setError(err instanceof Error ? err.message : "error"))
@@ -122,17 +101,45 @@ export function AdminPage({
               onChange={(e) => setAgentEmail(e.target.value)}
               required
             />
-            <input
-              aria-label="Agent password"
-              type="password"
-              placeholder="Password (≥8)"
-              value={agentPassword}
-              onChange={(e) => setAgentPassword(e.target.value)}
-              minLength={8}
-              required
-            />
             <button className="btn-primary" type="submit" disabled={busy}>
               Create agent
+            </button>
+          </form>
+          <form
+            className="toolbar"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (rotatePassword.length < 8) {
+                setError("Bot password must be at least 8 characters");
+                return;
+              }
+              setBusy(true);
+              setError("");
+              setRevealedPassword(null);
+              setRotateUpdated(null);
+              void client
+                .rotateAgentBotPassword({ new_password: rotatePassword })
+                .then((r) => {
+                  setRevealedPassword(r.password);
+                  setRotateUpdated(r.updated);
+                  setRotatePassword("");
+                })
+                .catch((err) => setError(err instanceof Error ? err.message : "error"))
+                .finally(() => setBusy(false));
+            }}
+          >
+            <input
+              aria-label="New bot password"
+              type="password"
+              placeholder="New shared bot password (≥8)"
+              value={rotatePassword}
+              onChange={(e) => setRotatePassword(e.target.value)}
+              minLength={8}
+              required
+              autoComplete="new-password"
+            />
+            <button className="btn-primary" type="submit" disabled={busy}>
+              Rotate bot password
             </button>
           </form>
         </div>
@@ -157,21 +164,9 @@ export function AdminPage({
                       const name = editName.trim();
                       const email = editEmail.trim();
                       if (!name || !email) return;
-                      const body: {
-                        name: string;
-                        email: string;
-                        password?: string;
-                      } = { name, email };
-                      if (editPassword.length > 0) {
-                        if (editPassword.length < 8) {
-                          setError("Password must be at least 8 characters");
-                          return;
-                        }
-                        body.password = editPassword;
-                      }
                       setBusy(true);
                       void client
-                        .patchAdminUser(u.id, body)
+                        .patchAdminUser(u.id, { name, email })
                         .then(() => {
                           setEditingId(null);
                           return reload();
@@ -198,16 +193,7 @@ export function AdminPage({
                       />
                     </span>
                     <span className="muted">agent</span>
-                    <span>
-                      <input
-                        aria-label="Edit agent password"
-                        type="password"
-                        placeholder="New password (optional)"
-                        value={editPassword}
-                        onChange={(e) => setEditPassword(e.target.value)}
-                        minLength={8}
-                      />
-                    </span>
+                    <span className="muted">—</span>
                     <span className="row-gap">
                       <button className="btn-primary" type="submit" disabled={busy}>
                         Save

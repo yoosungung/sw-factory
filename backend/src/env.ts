@@ -11,6 +11,12 @@ export type Env = {
   ADMIN_EMAIL?: string;
   ADMIN_PASSWORD?: string;
   ADMIN_NAME?: string;
+  /**
+   * Shared sessions-bot password (same value as gateway/agent PERSONA_PASSWORD).
+   * Create agent uses this when D1 `platform_settings.agent_bot_password` is unset.
+   * After Admin rotate, copy the shown password here and into gateway Secret.
+   */
+  PERSONA_PASSWORD?: string;
 };
 
 export type User = {

@@ -7,7 +7,7 @@
 | 무엇을 | Space(Client)·Project·Board/Backlog/List·Issue·관리 |
 | 어떻게 | Top nav·Create·보드·이슈 패널·Project settings 중심 SPA |
 | 데이터 | backend REST + 세션 쿠키만 |
-| 권한 UI | 플랫폼 `is_admin`(Space 생성·계정 목록) + Space/Project `owner` \| `member` |
+| 권한 UI | 플랫폼 `is_admin`(Space 생성·`/admin` 계정) + Space/Project `owner` \| `member` |
 
 사용성: 탑바 Create → 보드 드래그 → 이슈와 보드 동시(논모달 인스펙터) → Esc/바깥 클릭 → 최근·검색·멤버 관리까지 한 제품 흐름. Board/Backlog/List in-view 생성은 보류.  
 디자인 시스템·토큰·인터랙션 표준: [design-system.md](design-system.md).
@@ -86,7 +86,7 @@ flowchart TB
 | `/teams` | 사람·멤버십 디렉터리 | F12 |
 | `/search` | 전역 검색 | F13 |
 | `/account` | 내 계정 | admin |
-| `/admin` | 플랫폼 Admin (계정 목록·Space 생성) | admin |
+| `/admin` | 플랫폼 Admin (계정·agent·봇 암호) | admin |
 
 ## 4. status · type
 
@@ -128,7 +128,7 @@ Prod UI가 요구하는 항목의 백엔드 승격 현황:
 | Issue History 탭 | `ticket_activities` | **구현됨** (M8, `GET …/activities`) |
 | 전역 검색 | `GET /api/search` | **구현됨** (FE3) |
 | Account 프로필·비밀번호·탈퇴 | `PATCH/DELETE /api/users/me`, `POST /api/auth/password` | **구현됨** (FE3) |
-| 플랫폼 Admin | `users.is_admin`, `GET/PATCH /api/admin/users`, Space 생성 가드 | **구현됨** (M9/FE7) |
+| 플랫폼 Admin | `users.is_admin`, `/api/admin/users`·봇 암호; Space 생성은 `/`·`/spaces` | **구현됨** (M9/FE7) |
 | 프로젝트 칸반 컬럼 커스텀 | `project_statuses`, `GET/PUT …/statuses` | **구현됨** (M10/FE8) |
 | Sprints 섹션 | sprints 도메인 | Defer |
 

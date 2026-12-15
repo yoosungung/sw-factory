@@ -11,6 +11,7 @@
 | `deploy/local/.local-data/` | agent data (`DATA_HOST`, 컨테이너 `/data`와 동일) |
 | [`deploy/agents.yaml`](../deploy/agents.yaml) | 레거시/캐시 (SSOT는 Space People+settings; `import-runtime-config.ts`) |
 | [`scripts/import-runtime-config.ts`](import-runtime-config.ts) | `CLIENT_NAMES` → runtime-config → yaml materialize |
+| [`scripts/reconcile-agent-workspaces.sh`](reconcile-agent-workspaces.sh) | A19: sessions workspace reconcile (번들·쿠키·repos; dawn/ops) |
 
 Docker: [../deploy/local/run-docker.sh](../deploy/local/run-docker.sh) · `stop-docker.sh`.
 
@@ -50,7 +51,13 @@ npm run local:stop                   # 둘 다 동일 중지
 
 프로세스 로그: `.tools/local-logs/` (gitignore). PID: `.tools/local-pids/`.
 
-## macOS LaunchAgents (KeepAlive)
+## macOS LaunchAgents / Linux systemd (KeepAlive)
 
-크래시 시 자동 재기동·원격 Mac Mini `rsync` 코드 갱신: [macos/README.md](macos/README.md) · `./scripts/macos/install-launchagents.sh`.  
-`local:run`과 **동시 사용 금지**. LaunchAgent는 **한 호스트만**.
+크래시 시 자동 재기동·새벽 reconcile(A19)·HEAD 폴링:
+
+| OS | 설치 | 문서 |
+|----|------|------|
+| macOS | `./scripts/macos/install-launchagents.sh` | [macos/README.md](macos/README.md) |
+| Linux | `./scripts/linux/install-user-units.sh` | [linux/README.md](linux/README.md) |
+
+`local:run`과 **동시 사용 금지**. **한 호스트만** (macOS·Linux 동시·이중 기동 금지).

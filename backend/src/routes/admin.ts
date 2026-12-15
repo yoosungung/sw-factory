@@ -1,5 +1,9 @@
 import { Hono } from "hono";
 import type { AppVariables, Env } from "../env";
+import {
+  resolveAgentBotPassword,
+  setAgentBotPassword,
+} from "../lib/agent-bot-password";
 import { hashPassword, newId, nowIso } from "../lib/crypto";
 import { asAdminFlag } from "../lib/users";
 import { requireAuth } from "../middleware/auth";
@@ -64,9 +68,17 @@ adminRoutes.post("/users", async (c) => {
   }>();
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const name = typeof body.name === "string" ? body.name.trim() : "";
-  const password = typeof body.password === "string" ? body.password : "";
-  if (!email || !name || password.length < 8 || body.account_kind !== "agent") {
+  // A20: password is not accepted — shared PERSONA_PASSWORD / platform_settings.
+  if (!email || !name || body.account_kind !== "agent") {
     return c.json({ error: "invalid_input" }, 400);
+  }
+  if (typeof body.password === "string" && body.password.length > 0) {
+    return c.json({ error: "password_not_allowed" }, 400);
+  }
+
+  const password = await resolveAgentBotPassword(c.env.DB, c.env);
+  if (!password) {
+    return c.json({ error: "persona_password_unset" }, 503);
   }
 
   const existing = await c.env.DB.prepare(
@@ -115,6 +127,41 @@ adminRoutes.post("/users", async (c) => {
   return c.json({ user: mapUser(row!) }, 201);
 });
 
+/** Rotate shared bot password: update D1 SSOT + all agent hashes; return plaintext once. */
+adminRoutes.post("/agent-bot-password", async (c) => {
+  const actor = c.get("user");
+  if (!requirePlatformAdmin(actor.is_admin)) return c.json({ error: "forbidden" }, 403);
+
+  const body = await c.req.json<{ new_password?: string }>();
+  const password =
+    typeof body.new_password === "string" ? body.new_password : "";
+  if (password.length < 8) return c.json({ error: "invalid_input" }, 400);
+
+  const password_hash = await hashPassword(password, c.env.SESSION_SECRET);
+  const { results: agents } = await c.env.DB.prepare(
+    `SELECT id FROM users WHERE account_kind = 'agent' AND deleted_at IS NULL`,
+  ).all<{ id: string }>();
+
+  const stmts = [
+    ...agents.map((a) =>
+      c.env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(
+        password_hash,
+        a.id,
+      ),
+    ),
+    ...agents.map((a) =>
+      c.env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(a.id),
+    ),
+  ];
+  if (stmts.length) await c.env.DB.batch(stmts);
+  await setAgentBotPassword(c.env.DB, password);
+
+  return c.json({
+    password,
+    updated: agents.length,
+  });
+});
+
 adminRoutes.patch("/users/:id", async (c) => {
   const actor = c.get("user");
   if (!requirePlatformAdmin(actor.is_admin)) return c.json({ error: "forbidden" }, 403);
@@ -140,19 +187,33 @@ adminRoutes.patch("/users/:id", async (c) => {
   if (body.account_kind !== undefined && !wantsKind) {
     return c.json({ error: "invalid_input" }, 400);
   }
+  if (typeof body.password === "string" && body.password.length > 0) {
+    return c.json({ error: "password_not_allowed" }, 400);
+  }
 
   let kind: AccountKind =
     target.account_kind === "agent" ? "agent" : "human";
   if (wantsKind) {
     kind = body.account_kind as AccountKind;
-    await c.env.DB.prepare(`UPDATE users SET account_kind = ? WHERE id = ?`)
-      .bind(kind, id)
-      .run();
+    if (kind === "agent" && target.account_kind !== "agent") {
+      const shared = await resolveAgentBotPassword(c.env.DB, c.env);
+      if (!shared) return c.json({ error: "persona_password_unset" }, 503);
+      const password_hash = await hashPassword(shared, c.env.SESSION_SECRET);
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          `UPDATE users SET account_kind = 'agent', password_hash = ? WHERE id = ?`,
+        ).bind(password_hash, id),
+        c.env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(id),
+      ]);
+    } else {
+      await c.env.DB.prepare(`UPDATE users SET account_kind = ? WHERE id = ?`)
+        .bind(kind, id)
+        .run();
+    }
   }
 
   const isAgent = kind === "agent";
-  const wantsProfile =
-    body.name !== undefined || body.email !== undefined || body.password !== undefined;
+  const wantsProfile = body.name !== undefined || body.email !== undefined;
   if (wantsProfile && !isAgent) return c.json({ error: "not_agent" }, 400);
   if (body.is_admin === undefined && !wantsProfile && !wantsKind) {
     return c.json({ error: "invalid_input" }, 400);
@@ -187,17 +248,6 @@ adminRoutes.patch("/users/:id", async (c) => {
         .first<{ id: string }>();
       if (clash) return c.json({ error: "email_taken" }, 409);
       await c.env.DB.prepare(`UPDATE users SET email = ? WHERE id = ?`).bind(email, id).run();
-    }
-    if (typeof body.password === "string") {
-      if (body.password.length < 8) return c.json({ error: "invalid_input" }, 400);
-      const password_hash = await hashPassword(body.password, c.env.SESSION_SECRET);
-      await c.env.DB.batch([
-        c.env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(
-          password_hash,
-          id,
-        ),
-        c.env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(id),
-      ]);
     }
   }
 

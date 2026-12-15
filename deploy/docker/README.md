@@ -25,5 +25,5 @@ cd deploy/docker
 |------|------|
 | `Dockerfile` | multi-stage: persona seed 준비 → bun gateway compile → slim runtime + `/opt/persona-seed` + `/app/bin/sw-factory-gateway` |
 | `package.json` / `package-lock.json` | agent 이미지 전용 npm deps (루트 lock과 분리; cursor/seed용 Node 유지) |
-| `entrypoint.sh` | apply persona seeds → persona 쿠키 로그인 → ensure-repos → cursor listen → gateway native(또는 tsx 폴백) |
+| `entrypoint.sh` | apply persona seeds → **reconcile**(쿠키·repos·신규 IC `_default`) → cursor listen → gateway native(또는 tsx 폴백) |
 | `build.sh` | `docker build` (context = repo root) |

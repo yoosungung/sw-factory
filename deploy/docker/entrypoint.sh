@@ -65,24 +65,20 @@ if [[ "${APPLY_PERSONA_SEEDS:-1}" != "0" && -d "$PERSONA_SEED_DIR" ]]; then
   echo "{\"msg\":\"persona_seeds_done\"}"
 fi
 
-# Each sessions persona logs in as itself. GATEWAY_SESSION_COOKIE is poll-only.
-# Skip: SEED_PERSONA_COOKIES=0
-if [[ "${SEED_PERSONA_COOKIES:-1}" != "0" ]]; then
-  echo "{\"msg\":\"persona_cookies_start\"}"
-  npx tsx agent/cursor/src/seed-cookies-cli.ts \
-    --config "$AGENTS_YAML" \
-    --data-dir "$DATA_DIR"
-  echo "{\"msg\":\"persona_cookies_done\"}"
-fi
-
-# PVC repos: clone-if-missing / fetch (agents.yaml repos[] + primary_repo/repo_ids).
-# Skip: ENSURE_REPOS=0. Private: GH_TOKEN or GITHUB_TOKEN.
-if [[ "${ENSURE_REPOS:-1}" != "0" ]]; then
-  echo "{\"msg\":\"ensure_repos_start\",\"config\":\"$AGENTS_YAML\"}"
-  npx tsx agent/cursor/src/ensure-repos-cli.ts \
-    --config "$AGENTS_YAML" \
-    --data-dir "$DATA_DIR"
-  echo "{\"msg\":\"ensure_repos_done\"}"
+# A19: sessions reconcile — cookie + repos + _default for new IC (login soft-continue).
+# Skip both: SEED_PERSONA_COOKIES=0 and ENSURE_REPOS=0.
+# GATEWAY_SESSION_COOKIE is poll-only (not copied into persona workspaces).
+if [[ "${SEED_PERSONA_COOKIES:-1}" != "0" || "${ENSURE_REPOS:-1}" != "0" ]]; then
+  echo "{\"msg\":\"reconcile_workspaces_start\"}"
+  RECONCILE_ARGS=(--data-dir "$DATA_DIR")
+  if [[ -d "$PERSONA_SEED_DIR" ]]; then
+    RECONCILE_ARGS+=(--seed-dir "$PERSONA_SEED_DIR")
+  fi
+  if [[ -z "$CLIENT_NAMES" ]]; then
+    RECONCILE_ARGS+=(--config "$AGENTS_YAML")
+  fi
+  npx tsx agent/cursor/src/reconcile-workspaces-cli.ts "${RECONCILE_ARGS[@]}"
+  echo "{\"msg\":\"reconcile_workspaces_done\"}"
 fi
 
 cursor_cmd=(npx tsx agent/cursor/src/cli.ts "${CURSOR_ARGS[@]}")

@@ -442,7 +442,6 @@ export const client = {
   createAdminUser: (body: {
     email: string;
     name: string;
-    password: string;
     account_kind: "agent";
   }) =>
     api<{ user: User }>("/api/admin/users", {
@@ -456,7 +455,6 @@ export const client = {
       account_kind?: AccountKind;
       name?: string;
       email?: string;
-      password?: string;
     },
   ) =>
     api<{ user: User }>(`/api/admin/users/${id}`, {
@@ -465,6 +463,11 @@ export const client = {
     }),
   deleteAdminUser: (id: string) =>
     api<{ ok: boolean }>(`/api/admin/users/${id}`, { method: "DELETE" }),
+  rotateAgentBotPassword: (body: { new_password: string }) =>
+    api<{ password: string; updated: number }>("/api/admin/agent-bot-password", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   /** On-demand agent wake → manual_prompt outbox (fire-and-forget). */
   postAgentPrompt: (body: {

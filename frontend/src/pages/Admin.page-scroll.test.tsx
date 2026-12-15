@@ -9,10 +9,10 @@ const adminUsersApi = vi.fn();
 vi.mock("../api", () => ({
   client: {
     adminUsers: () => adminUsersApi(),
-    createClient: vi.fn(),
     createAdminUser: vi.fn(),
     patchAdminUser: vi.fn(),
     deleteAdminUser: vi.fn(),
+    rotateAgentBotPassword: vi.fn(),
   },
 }));
 
@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 describe("AdminPage scrollport", () => {
-  it("keeps title and Create space/agent in the header; table scrolls in .page-scroll", async () => {
+  it("keeps title and Create agent/rotate in the header; table scrolls in .page-scroll", async () => {
     adminUsersApi.mockResolvedValue({ users: [admin, member] });
     const { container } = render(
       <MemoryRouter>
@@ -52,10 +52,13 @@ describe("AdminPage scrollport", () => {
     const header = container.querySelector(".page-header");
     expect(header).toBeTruthy();
     expect(header?.querySelector("h1")?.textContent).toBe("Admin");
-    expect(screen.getByRole("button", { name: "Create space" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Create space" })).toBeNull();
     expect(screen.getByRole("button", { name: "Create agent" })).toBeTruthy();
-    expect(header?.contains(screen.getByRole("button", { name: "Create space" }))).toBe(true);
+    expect(screen.getByRole("button", { name: "Rotate bot password" })).toBeTruthy();
     expect(header?.contains(screen.getByRole("button", { name: "Create agent" }))).toBe(true);
+    expect(header?.contains(screen.getByRole("button", { name: "Rotate bot password" }))).toBe(
+      true,
+    );
 
     const scroll = container.querySelector(".page-scroll");
     expect(scroll).toBeTruthy();

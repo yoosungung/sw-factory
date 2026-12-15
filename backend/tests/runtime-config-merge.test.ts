@@ -2,8 +2,23 @@ import { describe, expect, it } from "vitest";
 import {
   mergeRuntimeBlobs,
   mergeSchedulesById,
+  resolveSessionsPersona,
   type ScheduleRow,
 } from "../src/lib/runtime-config";
+
+describe("resolveSessionsPersona", () => {
+  it("uses users.name for developer lane or unset lane (IC)", () => {
+    expect(resolveSessionsPersona("developer", "sw-factory")).toBe("sw-factory");
+    expect(resolveSessionsPersona(null, "crewrp")).toBe("crewrp");
+    expect(resolveSessionsPersona("  ", "aura")).toBe("aura");
+  });
+
+  it("uses staff lane string as persona", () => {
+    expect(resolveSessionsPersona("pm", "Alice")).toBe("pm");
+    expect(resolveSessionsPersona("qa", "Bob")).toBe("qa");
+    expect(resolveSessionsPersona(" km ", "Carol")).toBe("km");
+  });
+});
 
 describe("mergeRuntimeBlobs", () => {
   it("takes max for capacity knobs and min for intervals", () => {

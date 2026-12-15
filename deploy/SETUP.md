@@ -19,8 +19,10 @@ npx wrangler d1 create sw-factory
 npx wrangler r2 bucket create sw-factory-files
 npx wrangler secret put SESSION_SECRET   # 강한 랜덤 값
 npx wrangler secret put ADMIN_PASSWORD   # 시드 admin 비밀번호 (≥8자)
+npx wrangler secret put PERSONA_PASSWORD # 공유 봇 암호 (≥8; gateway PERSONA_PASSWORD와 동일)
 # ADMIN_EMAIL 은 wrangler secret 또는 vars. 미설정이면 시드하지 않음.
 # PUBLIC_APP_URL / HITL_MAIL_FROM 은 wrangler.jsonc vars (검증 메일·발신).
+# Admin에서 Rotate bot password 후: 표시된 값을 Worker+gateway PERSONA_PASSWORD에 다시 put.
 npx wrangler d1 migrations apply sw-factory --remote
 ```
 

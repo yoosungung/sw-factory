@@ -11,7 +11,9 @@ import {
   uniqueEmail,
 } from "./helpers";
 
-test("admin can open /admin, create a space, and invite by search", async ({ page }) => {
+test("admin can open /admin, manage agents, create a space from home, and invite by search", async ({
+  page,
+}) => {
   const memberEmail = uniqueEmail("invitee");
   const memberName = "Invitee User";
   await register(page, { name: memberName, email: memberEmail, password: "password123" });
@@ -22,7 +24,8 @@ test("admin can open /admin, create a space, and invite by search", async ({ pag
   await clickEl(page.getByRole("link", { name: "Admin" }));
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "Admin" })).toBeVisible();
-  await expect(page.locator(".page-header")).toContainText("Create space");
+  await expect(page.getByRole("button", { name: "Create agent" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create space" })).toHaveCount(0);
   await expect
     .poll(async () => page.locator(".page-scroll").evaluate((el) => getComputedStyle(el).overflowY))
     .toMatch(/auto|scroll/);
@@ -61,10 +64,14 @@ test("admin can open /admin, create a space, and invite by search", async ({ pag
   const agentName = `agent-bot-${Date.now()}`;
   await fillField(page.getByLabel("Agent name"), agentName);
   await fillField(page.getByLabel("Agent email"), agentEmail);
-  await fillField(page.getByLabel("Agent password"), "password123");
   await clickEl(page.getByRole("button", { name: "Create agent" }));
   await expect(page.getByText(agentEmail)).toBeVisible();
   await expect(page.locator(".list-row").filter({ hasText: agentEmail })).toContainText("agent");
+
+  const rotated = `rotpass-${Date.now()}`;
+  await fillField(page.getByLabel("New bot password"), rotated);
+  await clickEl(page.getByRole("button", { name: "Rotate bot password" }));
+  await expect(page.getByLabel("Revealed bot password")).toHaveText(rotated);
 
   const space = `Admin Space ${Date.now()}`;
   await page.goto("/");

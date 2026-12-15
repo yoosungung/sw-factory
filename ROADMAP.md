@@ -86,6 +86,8 @@
 | **A16** | Lane·agent_type Space People SSOT | `client_members`로 이전·project_members에서 제거·runtime-config/UI/MCP 조인; 테스트·e2e green | done |
 | **A17** | Project `mode` + pm `roadmaps` 합성 | `development`\|`operations`\|NULL; runtime-config pm.roadmaps=Space development+git only; Details UI; 테스트 green | done |
 | **A18** | Space `runtime.org_wiki` SSOT | Space **Details** UI·compose upsert·km primary; wiki≠Project; 테스트 green | done |
+| **A19** | 새벽 재기동 시 sessions workspace reconcile (runtime-config) | `developer` lane→persona=`users.name`; reconcile CLI(번들·쿠키·repos, 로그인 실패 soft-continue); macOS `daily-restart` 훅; Docker entrypoint와 동일 SSOT; 테스트·docs green | done |
+| **A20** | Admin 공유 봇 암호 (Create 무입력 · 일괄 로테이션 once-reveal) | Create agent는 `PERSONA_PASSWORD`/D1 SSOT; `POST …/agent-bot-password` 일괄 갱신+한 번 표시; per-agent 암호 UI 제거; 테스트·e2e green | done |
 
 ## 범위 밖 (Exclude)
 

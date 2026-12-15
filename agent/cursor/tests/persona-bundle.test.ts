@@ -171,7 +171,7 @@ describe("persona-bundle", () => {
       outDir,
       personas: ["pm", "km"],
     });
-    expect(prepared).toEqual(["km", "pm"]);
+    expect(prepared).toEqual(["_default", "km", "pm"]);
 
     const pmMem = await readFile(path.join(outDir, "pm", "MEMORY.md"), "utf8");
     expect(pmMem).toContain("persona: pm");
@@ -185,7 +185,7 @@ describe("persona-bundle", () => {
     await expect(
       access(path.join(outDir, "pm", "MEMORY.md.sample")),
     ).rejects.toBeTruthy();
-    await expect(access(path.join(outDir, "_default"))).rejects.toBeTruthy();
+    await access(path.join(outDir, "_default", "MEMORY.md"));
   });
 
   it("applyPreparedPersonaSeed seed-once MEMORY and overwrites skills", async () => {

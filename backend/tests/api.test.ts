@@ -2014,6 +2014,22 @@ describe("platform admin", () => {
     const admin = await register("AgentAdmin", { admin: true });
     const space = await createClient(admin.cookie, `AgentProv_${crypto.randomUUID().slice(0, 8)}`);
 
+    const rejectPw = await request(
+      "/api/admin/users",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          email: `bot-pw-${crypto.randomUUID().slice(0, 8)}@example.com`,
+          name: "bot-pw",
+          password: "password123",
+          account_kind: "agent",
+        }),
+      },
+      admin.cookie,
+    );
+    expect(rejectPw.status).toBe(400);
+    expect(rejectPw.json.error).toBe("password_not_allowed");
+
     const created = await request(
       "/api/admin/users",
       {
@@ -2021,7 +2037,6 @@ describe("platform admin", () => {
         body: JSON.stringify({
           email: `bot-${crypto.randomUUID().slice(0, 8)}@example.com`,
           name: "bot-dev",
-          password: "password123",
           account_kind: "agent",
         }),
       },
@@ -2060,13 +2075,35 @@ describe("platform admin", () => {
         method: "PATCH",
         body: JSON.stringify({
           name: "bot-renamed",
-          password: "password456",
         }),
       },
       admin.cookie,
     );
     expect(patched.status).toBe(200);
     expect((patched.json.user as Json).name).toBe("bot-renamed");
+
+    const rejectPatchPw = await request(
+      `/api/admin/users/${botId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ password: "password456" }),
+      },
+      admin.cookie,
+    );
+    expect(rejectPatchPw.status).toBe(400);
+    expect(rejectPatchPw.json.error).toBe("password_not_allowed");
+
+    const rotated = await request(
+      "/api/admin/agent-bot-password",
+      {
+        method: "POST",
+        body: JSON.stringify({ new_password: "password456" }),
+      },
+      admin.cookie,
+    );
+    expect(rotated.status).toBe(200);
+    expect(rotated.json.password).toBe("password456");
+    expect(rotated.json.updated).toBeGreaterThanOrEqual(1);
 
     const login2 = await request("/api/auth/login", {
       method: "POST",
@@ -2104,6 +2141,17 @@ describe("platform admin", () => {
 
     const listed = await request("/api/admin/users", {}, admin.cookie);
     expect((listed.json.users as Json[]).some((u) => u.id === botId)).toBe(false);
+
+    // Restore shared password for later tests (isolatedStorage: false).
+    const restore = await request(
+      "/api/admin/agent-bot-password",
+      {
+        method: "POST",
+        body: JSON.stringify({ new_password: "password123" }),
+      },
+      admin.cookie,
+    );
+    expect(restore.status).toBe(200);
   });
 
   it("converts account_kind human↔agent and backfills sessions members as agent", async () => {
@@ -3183,6 +3231,29 @@ describe("A15 People/settings → runtime-config", () => {
     expect(appAgent?.repo_ids).toEqual(["app"]);
     expect(appAgent?.primary_repo).toBe("app");
     expect(appAgent?.roadmaps).toBeUndefined();
+
+    // A19: lane=developer → persona = users.name (IC workspace, not shared "developer")
+    const patchDevLane = await request(
+      `/api/clients/${clientId}/members/${appBot.userId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ lane: "developer" }),
+      },
+      owner.cookie,
+    );
+    expect(patchDevLane.status).toBe(200);
+    const composedDev = await request(
+      `/api/agent/runtime-config?client_names=${encodeURIComponent(spaceName)}`,
+      {},
+      owner.cookie,
+    );
+    expect(composedDev.status).toBe(200);
+    const appAsDev = (composedDev.json.agents as Json[]).find(
+      (a) => a.user_id === appBot.userId,
+    );
+    expect(appAsDev?.persona).toBe("app");
+    expect(appAsDev?.repo_ids).toEqual(["app"]);
+
     const km = agents.find((a) => a.user_id === kmBot.userId);
     expect(km?.type).toBe("sessions");
     expect(km?.persona).toBe("km");

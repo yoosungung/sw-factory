@@ -40,6 +40,7 @@ agent/cursor/
 | `process-guard` | (신규) | SDK `spawn … ENOENT` uncaught → parent keep-alive |
 | `pvc` | workspaces | persona cwd 보장 |
 | `ensure-repos` | clone-if-missing | `clients-repos` / `roadmap` / `tenant-cd` / `github-issues` registry |
+| `reconcile-workspaces` | (A19) | runtime-config/yaml sessions → 번들·쿠키·repos; 로그인 실패 soft-continue |
 | `factory-mcp` | leantime-mcp | Worker REST + 세션 쿠키 (`mcp/`); create-once unwrap `ticket-id.ts` |
 
 ## Commands
@@ -58,7 +59,9 @@ npx tsx agent/cursor/src/apply-persona-seeds-cli.ts --seed-dir /opt/persona-seed
 npx tsx agent/cursor/src/seed-cookies-cli.ts --config deploy/agents.yaml --data-dir /tmp/swf-data
 # ensures repos from yaml (set GH_TOKEN for private clones)
 npx tsx agent/cursor/src/ensure-repos-cli.ts --config deploy/agents.yaml --data-dir /tmp/swf-data
-# k8s/Docker: entrypoint applies seeds, persona cookies, then ensure-repos-cli (see deploy/docker/README.md)
+# A19: runtime-config(or yaml) → bundle+cookie+repos (dawn / Docker entrypoint)
+CLIENT_NAMES=Acme npx tsx agent/cursor/src/reconcile-workspaces-cli.ts --data-dir /tmp/swf-data
+# k8s/Docker: entrypoint apply seeds → reconcile (see deploy/docker/README.md)
 ```
 
 `CURSOR_API_KEY` + `@cursor/sdk` 설치 시 실 local agent; 아니면 mock.  

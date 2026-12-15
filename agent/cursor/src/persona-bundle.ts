@@ -116,8 +116,10 @@ export async function preparePersonaSeeds(opts: {
   outDir: string;
   personas?: string[];
 }): Promise<string[]> {
-  const personas =
+  const listed =
     opts.personas?.slice().sort() ?? (await listPersonaIds(opts.personasRoot));
+  // `_default` tree for unknown runtime personas (A19 IC / new developer).
+  const personas = [...new Set(["_default", ...listed])];
   await mkdir(opts.outDir, { recursive: true });
   for (const persona of personas) {
     const bundle = await buildPersonaBundle(persona, opts.personasRoot);
@@ -175,8 +177,14 @@ export async function applyPreparedPersonaSeed(opts: {
   persona: string;
   seedRoot: string;
 }): Promise<{ cwd: string; memoryWritten: boolean; filesWritten: number }> {
-  const seedDir = path.join(opts.seedRoot, opts.persona);
-  const bundle = await collectTree(seedDir);
+  let bundle = await collectTree(path.join(opts.seedRoot, opts.persona));
+  // Unknown IC: fall back to prepared `_default` (A19).
+  if (
+    Object.keys(bundle).length === 0 &&
+    opts.persona !== "_default"
+  ) {
+    bundle = await collectTree(path.join(opts.seedRoot, "_default"));
+  }
   const cwd = path.join(opts.dataDir, "workspaces", opts.persona);
   const result = await applyBundleToWorkspace({ cwd, bundle });
   return { cwd, ...result };
@@ -189,7 +197,9 @@ export async function applyAllPreparedPersonaSeeds(opts: {
 }): Promise<
   Array<{ persona: string; cwd: string; memoryWritten: boolean; filesWritten: number }>
 > {
-  const personas = await listPersonaIds(opts.seedRoot);
+  const personas = (await listPersonaIds(opts.seedRoot)).filter(
+    (p) => p !== "_default",
+  );
   const out = [];
   for (const persona of personas) {
     const r = await applyPreparedPersonaSeed({

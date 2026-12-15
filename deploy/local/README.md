@@ -24,7 +24,7 @@ cp ../env.example .env
 
 루트: `npm run local:run` · `local:run:remote-ticket` · `local:stop`.
 
-macOS에서 크래시 자동 재기동: [../../scripts/macos/README.md](../../scripts/macos/README.md) (`local:run`과 동시 사용 금지).
+상시 호스트 KeepAlive: macOS [../../scripts/macos/README.md](../../scripts/macos/README.md) · Linux [../../scripts/linux/README.md](../../scripts/linux/README.md) (`local:run`과 동시 사용 금지).
 
 ## Agent `user_id` 등록
 

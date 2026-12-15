@@ -1,6 +1,19 @@
 import { publicAppUrl } from "./mail";
 import type { Env } from "../env";
 
+/**
+ * cursor workspace persona id from Space People.
+ * Staff lanes (pm/ta/…) → lane string; IC (`developer` or unset) → users.name.
+ */
+export function resolveSessionsPersona(
+  lane: string | null | undefined,
+  name: string,
+): string {
+  const laneTrim = lane?.trim() || "";
+  if (!laneTrim || laneTrim === "developer") return name;
+  return laneTrim;
+}
+
 export type ComposedAgentsFile = {
   factory_base_url: string;
   settings: {
@@ -407,7 +420,7 @@ export async function composeRuntimeConfig(
   const byUser = new Map<string, Agg>();
   for (const m of members ?? []) {
     const type = m.agent_type === "sessions" ? "sessions" : "human";
-    const persona = m.lane?.trim() || m.name;
+    const persona = resolveSessionsPersona(m.lane, m.name);
     const matched = new Set<string>();
     if (type === "sessions") {
       const isKm = persona === "km" || m.name === "km";
