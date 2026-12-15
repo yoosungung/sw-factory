@@ -41,7 +41,7 @@ agent/cursor/
 | `pvc` | workspaces | persona cwd 보장 |
 | `ensure-repos` | clone-if-missing | `clients-repos` / `roadmap` / `tenant-cd` / `github-issues` registry |
 | `reconcile-workspaces` | (A19) | runtime-config/yaml sessions → 번들·쿠키·repos; 로그인 실패 soft-continue |
-| `factory-mcp` | leantime-mcp | Worker REST + 세션 쿠키 (`mcp/`); create-once unwrap `ticket-id.ts` |
+| `factory-mcp` | leantime-mcp | Worker REST + 세션 쿠키 (`mcp/`); create-once unwrap `ticket-id.ts`; runner는 `.cursor/mcp.json` → `Agent.create({ mcpServers })` inline |
 
 ## Commands
 

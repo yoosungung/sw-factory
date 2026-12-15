@@ -29,6 +29,7 @@ stdio는 **MCP JSON-RPC**(`initialize` → `notifications/initialized` → `tool
 3. catch-up·스케줄은 스코프 없음; actionable 1건 선택 후 그 티켓에만 쓰기.
 4. MCP는 persona workspace의 `.cursor/mcp.json`이 가리키며, 쿠키는 그 persona 것. `GATEWAY_SESSION_COOKIE`(폴링용, 보통 pm)를 공유하지 않는다.
 5. **stdio 진입점은 절대 경로** — `seed-cookies-cli` / `apply-persona-seeds`가 `AGENT_APP_ROOT`(Docker 기본 `/app`) 기준 `…/agent/cursor/mcp/stdio.ts`를 쓴다. 상대경로면 SDK cwd(`/data/workspaces/{persona}`)에서 로드 실패한다. 쿠키가 없는 workspace는 mcp.json을 쓰지 않으므로 factory 네임스페이스가 없다.
+6. **runner attach** — `sdk-backend`가 `Agent.create` 시 persona `.cursor/mcp.json`을 **`mcpServers`로 inline** 전달한다(`settingSources: ["project"]`만으로는 세션 카탈로그에 factory가 안 붙는 경우가 있음). stdio 파일이 없으면 `factoryMcpEntryPath()`로 경로를 고친다.
 
 ## REST fallback (MCP 부재 시)
 

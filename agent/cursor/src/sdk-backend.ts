@@ -1,3 +1,6 @@
+import { access, readFile } from "node:fs/promises";
+import path from "node:path";
+import { factoryMcpEntryPath } from "../mcp/seed";
 import type { SdkBackend } from "./types";
 import { createMockBackend } from "./mock-backend";
 
@@ -6,6 +9,48 @@ type DisposableAgent = {
   send: (prompt: string) => Promise<{ runId: string }>;
   close: () => Promise<void>;
 };
+
+type WorkspaceMcpServer = {
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  type?: string;
+  [key: string]: unknown;
+};
+
+/**
+ * Load persona `.cursor/mcp.json` for inline `Agent.create({ mcpServers })`.
+ * `settingSources: ["project"]` alone is not reliable for unattended runners —
+ * SDK docs: project mcp.json only loads when that source is set, and stdio
+ * still fails if the seeded absolute path is wrong (e.g. Docker `/app` on native).
+ * Missing factory stdio entry → rewrite with `factoryMcpEntryPath()`.
+ */
+export async function loadWorkspaceMcpServers(
+  cwd: string,
+): Promise<Record<string, WorkspaceMcpServer> | undefined> {
+  let parsed: { mcpServers?: Record<string, WorkspaceMcpServer> };
+  try {
+    parsed = JSON.parse(
+      await readFile(path.join(cwd, ".cursor", "mcp.json"), "utf8"),
+    ) as typeof parsed;
+  } catch {
+    return undefined;
+  }
+  const servers = parsed.mcpServers;
+  if (!servers || Object.keys(servers).length === 0) return undefined;
+
+  const factory = servers.factory;
+  if (factory?.args && factory.args.length >= 2) {
+    const entry = factory.args[1]!;
+    const reachable = await access(entry)
+      .then(() => true)
+      .catch(() => false);
+    if (!reachable) {
+      factory.args = [factory.args[0] ?? "tsx", factoryMcpEntryPath()];
+    }
+  }
+  return servers;
+}
 
 type SdkAgentLike = {
   agentId?: unknown;
@@ -94,10 +139,12 @@ export async function createSdkBackend(opts: {
   const backend: SdkBackend & { mode: "sdk" | "mock" } = {
     mode: "sdk",
     async create({ cwd }) {
+      const mcpServers = await loadWorkspaceMcpServers(cwd);
       const agent = await Agent.create({
         apiKey: process.env.CURSOR_API_KEY!,
         model: { id: modelId },
         local: { cwd, settingSources: ["project"] },
+        ...(mcpServers ? { mcpServers } : {}),
       });
       const handle = wrapSdkAgent(agent);
       live.set(handle.agentId, handle);
