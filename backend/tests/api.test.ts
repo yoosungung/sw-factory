@@ -2106,6 +2106,58 @@ describe("platform admin", () => {
     expect((listed.json.users as Json[]).some((u) => u.id === botId)).toBe(false);
   });
 
+  it("converts account_kind human↔agent and backfills sessions members as agent", async () => {
+    const admin = await register("KindAdmin", { admin: true });
+    const bot = await register("SessionsBot");
+    const space = await createClient(admin.cookie, `KindSpace_${crypto.randomUUID().slice(0, 8)}`);
+
+    const before = await request("/api/admin/users", {}, admin.cookie);
+    const beforeBot = (before.json.users as Json[]).find((u) => u.id === bot.userId);
+    expect(beforeBot?.account_kind).toBe("human");
+
+    await request(
+      `/api/clients/${space}/members`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          user_id: bot.userId,
+          role: "member",
+          lane: "pm",
+          agent_type: "sessions",
+        }),
+      },
+      admin.cookie,
+    );
+
+    // Simulate migration 0017 against this DB (vitest already applied SQL; re-run intent).
+    await env.DB.prepare(
+      `UPDATE users SET account_kind = 'agent'
+       WHERE deleted_at IS NULL AND account_kind = 'human'
+         AND id IN (SELECT DISTINCT user_id FROM client_members WHERE agent_type = 'sessions')`,
+    ).run();
+
+    const afterMig = await request("/api/admin/users", {}, admin.cookie);
+    expect(
+      (afterMig.json.users as Json[]).find((u) => u.id === bot.userId)?.account_kind,
+    ).toBe("agent");
+
+    const toHuman = await request(
+      `/api/admin/users/${bot.userId}`,
+      { method: "PATCH", body: JSON.stringify({ account_kind: "human" }) },
+      admin.cookie,
+    );
+    expect(toHuman.status).toBe(200);
+    expect((toHuman.json.user as Json).account_kind).toBe("human");
+
+    const toAgent = await request(
+      `/api/admin/users/${bot.userId}`,
+      { method: "PATCH", body: JSON.stringify({ account_kind: "agent" }) },
+      admin.cookie,
+    );
+    expect(toAgent.status).toBe(200);
+    expect((toAgent.json.user as Json).account_kind).toBe("agent");
+  });
+
   it("seeds admin from ADMIN_EMAIL when none exist and refuses demoting the last admin", async () => {
     const { ensureSeedAdmin } = await import("../src/lib/seed-admin");
     await env.DB.prepare(`UPDATE users SET is_admin = 0`).run();

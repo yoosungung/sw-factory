@@ -241,7 +241,7 @@ CHECK (successor_id != blocker_id)
 | GET | `/api/users/search?q=` | 세션 필요. name/email 부분일치(**`deleted_at IS NULL`만**). `q` ≥ 2자, `limit` 기본 10·최대 20. `{ users: [{ id, email, name }] }` — 전량 목록 없음 |
 | GET | `/api/admin/users` | 플랫폼 admin만. `{ users: [{ id, email, name, is_admin, account_kind, created_at }] }` — soft-deleted 제외 |
 | POST | `/api/admin/users` | `{ email, name, password, account_kind: "agent" }` — 플랫폼 admin만. 메일 verify 없이 `email_verified_at=now`, `is_admin=false`. `password` ≥ 8. email 충돌 → `409 email_taken`. domain allowlist 불필요 |
-| PATCH | `/api/admin/users/:id` | `{ is_admin? }` 전원; **agent만** `{ name?, email?, password? }` 추가. 마지막 admin 강등 → 400 `last_admin`. human에 name/email/password → `400 not_agent`. email UNIQUE 충돌 → 409 |
+| PATCH | `/api/admin/users/:id` | `{ is_admin? }`, `{ account_kind?: "human"\|"agent" }` 전원; **agent만** `{ name?, email?, password? }` 추가. 마지막 admin 강등 → 400 `last_admin`. human에 name/email/password → `400 not_agent`. email UNIQUE 충돌 → 409 |
 | DELETE | `/api/admin/users/:id` | **agent만** soft-delete(`deleted_at`) + 세션·`client_members`·`project_members` 제거. human → `400 not_agent`. 티켓/`created_by` 이력은 유지 |
 
 ### Clients

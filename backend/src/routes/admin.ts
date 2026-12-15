@@ -122,6 +122,7 @@ adminRoutes.patch("/users/:id", async (c) => {
   const id = c.req.param("id");
   const body = await c.req.json<{
     is_admin?: boolean;
+    account_kind?: string;
     name?: string;
     email?: string;
     password?: string;
@@ -134,11 +135,26 @@ adminRoutes.patch("/users/:id", async (c) => {
     .first<{ id: string; is_admin: number; account_kind: string; deleted_at: string | null }>();
   if (!target || target.deleted_at) return c.json({ error: "not_found" }, 404);
 
-  const isAgent = target.account_kind === "agent";
+  const wantsKind =
+    body.account_kind === "agent" || body.account_kind === "human";
+  if (body.account_kind !== undefined && !wantsKind) {
+    return c.json({ error: "invalid_input" }, 400);
+  }
+
+  let kind: AccountKind =
+    target.account_kind === "agent" ? "agent" : "human";
+  if (wantsKind) {
+    kind = body.account_kind as AccountKind;
+    await c.env.DB.prepare(`UPDATE users SET account_kind = ? WHERE id = ?`)
+      .bind(kind, id)
+      .run();
+  }
+
+  const isAgent = kind === "agent";
   const wantsProfile =
     body.name !== undefined || body.email !== undefined || body.password !== undefined;
   if (wantsProfile && !isAgent) return c.json({ error: "not_agent" }, 400);
-  if (body.is_admin === undefined && !wantsProfile) {
+  if (body.is_admin === undefined && !wantsProfile && !wantsKind) {
     return c.json({ error: "invalid_input" }, 400);
   }
 

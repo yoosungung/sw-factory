@@ -252,6 +252,22 @@ export function AdminPage({
                   </span>
                   <span className="row-gap">
                     <span className="muted">{u.created_at.slice(0, 10)}</span>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => {
+                        void client
+                          .patchAdminUser(u.id, {
+                            account_kind: isAgent ? "human" : "agent",
+                          })
+                          .then(() => reload())
+                          .catch((err) =>
+                            setError(err instanceof Error ? err.message : "error"),
+                          );
+                      }}
+                    >
+                      {isAgent ? "Make human" : "Make agent"}
+                    </button>
                     {isAgent && (
                       <>
                         <button type="button" className="btn-ghost" onClick={() => startEdit(u)}>

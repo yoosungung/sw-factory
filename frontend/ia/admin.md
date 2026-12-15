@@ -26,7 +26,7 @@ Space/Project settings·People을 **멤버십 모델**(`owner`\|`member`)로 구
 ## 2. Platform admin — `/admin`
 
 **Layout:** Top nav(사이드바 없음). 제목·Create space·**Create agent** 툴바는 `.page-header`에 고정, Users 테이블은 `.page-scroll`(`.main` overflow hidden 유지)로 세로 스크롤. 컬럼: name, email, kind, is_admin, created_at + admin 토글; agent 행은 Edit/Delete.  
-**Behavior:** 비admin → `/`. 마지막 admin 강등 시 에러 표시. Create space → `POST /api/clients` 후 hub. **Create agent** → name/email/password(≥8) → `POST /api/admin/users` (`account_kind=agent`, 즉시 verified). agent Edit → name/email/password(optional). Delete → soft-delete + 멤버십 제거(human 삭제 버튼 없음).  
+**Behavior:** 비admin → `/`. 마지막 admin 강등 시 에러 표시. Create space → `POST /api/clients` 후 hub. **Create agent** → name/email/password(≥8) → `POST /api/admin/users` (`account_kind=agent`, 즉시 verified). Kind 전환(Make agent / Make human). agent Edit → name/email/password(optional). Delete → soft-delete + 멤버십 제거(human 삭제 버튼 없음). 기존 sessions 멤버는 마이그레이션으로 `account_kind=agent` 백필.  
 **API:** `GET/POST/PATCH/DELETE /api/admin/users[/:id]`, `POST /api/clients`.  
 **Connections:** Avatar ▾ **Admin**.
 

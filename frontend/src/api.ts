@@ -451,7 +451,13 @@ export const client = {
     }),
   patchAdminUser: (
     id: string,
-    body: { is_admin?: boolean; name?: string; email?: string; password?: string },
+    body: {
+      is_admin?: boolean;
+      account_kind?: AccountKind;
+      name?: string;
+      email?: string;
+      password?: string;
+    },
   ) =>
     api<{ user: User }>(`/api/admin/users/${id}`, {
       method: "PATCH",
