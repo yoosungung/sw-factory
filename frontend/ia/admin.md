@@ -16,7 +16,7 @@ Space/Project settings·People을 **멤버십 모델**(`owner`\|`member`)로 구
 | Space/Project 이름·설명 수정 | — | ✓ | ✓ | ✓ |
 | People 초대·역할 변경·제거 | — | — | ✓ | ✓ (owner인 Space) |
 | Space/Project 삭제 | — | — | ✓ | ✓ (owner인 Space) |
-| `/admin` 계정 목록·is_admin | — | — | — | ✓ |
+| `/admin` 계정 목록·is_admin·agent CRUD | — | — | — | ✓ |
 | Account 본인 프로필 | ✓ | ✓ | ✓ | ✓ |
 
 \*이슈 삭제는 **작성자(`created_by`) 본인 또는 프로젝트 `owner`만** 가능 (ARCHITECTURE §1.7 계약).
@@ -25,9 +25,9 @@ Space/Project settings·People을 **멤버십 모델**(`owner`\|`member`)로 구
 
 ## 2. Platform admin — `/admin`
 
-**Layout:** Top nav(사이드바 없음). 제목·Create space 툴바는 `.page-header`에 고정, Users 테이블은 `.page-scroll`(`.main` overflow hidden 유지)로 세로 스크롤. 컬럼: name, email, is_admin, created_at + is_admin 토글. Create space.  
-**Behavior:** 비admin → `/`. 마지막 admin 강등 시 에러 표시. Create space → `POST /api/clients` 후 hub.  
-**API:** `GET /api/admin/users`, `PATCH /api/admin/users/:id` `{ is_admin }`, `POST /api/clients`.  
+**Layout:** Top nav(사이드바 없음). 제목·Create space·**Create agent** 툴바는 `.page-header`에 고정, Users 테이블은 `.page-scroll`(`.main` overflow hidden 유지)로 세로 스크롤. 컬럼: name, email, kind, is_admin, created_at + admin 토글; agent 행은 Edit/Delete.  
+**Behavior:** 비admin → `/`. 마지막 admin 강등 시 에러 표시. Create space → `POST /api/clients` 후 hub. **Create agent** → name/email/password(≥8) → `POST /api/admin/users` (`account_kind=agent`, 즉시 verified). agent Edit → name/email/password(optional). Delete → soft-delete + 멤버십 제거(human 삭제 버튼 없음).  
+**API:** `GET/POST/PATCH/DELETE /api/admin/users[/:id]`, `POST /api/clients`.  
 **Connections:** Avatar ▾ **Admin**.
 
 시드 계정: `.dev.vars` `ADMIN_EMAIL` / `ADMIN_PASSWORD` (로컬 기본 `admin@localhost`).

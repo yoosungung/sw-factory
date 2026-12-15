@@ -57,6 +57,15 @@ test("admin can open /admin, create a space, and invite by search", async ({ pag
   await expect(page.getByText(ADMIN_EMAIL)).toBeVisible();
   await expect(page.getByText(memberEmail)).toBeVisible();
 
+  const agentEmail = uniqueEmail("agent-bot");
+  const agentName = `agent-bot-${Date.now()}`;
+  await fillField(page.getByLabel("Agent name"), agentName);
+  await fillField(page.getByLabel("Agent email"), agentEmail);
+  await fillField(page.getByLabel("Agent password"), "password123");
+  await clickEl(page.getByRole("button", { name: "Create agent" }));
+  await expect(page.getByText(agentEmail)).toBeVisible();
+  await expect(page.locator(".list-row").filter({ hasText: agentEmail })).toContainText("agent");
+
   const space = `Admin Space ${Date.now()}`;
   await page.goto("/");
   await createSpace(page, space);

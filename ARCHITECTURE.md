@@ -20,7 +20,7 @@ sw-factory(Auth, Clients, Projects, Tickets/Milestones, Comments, Files)를 Clou
 12. **gateway vs cursor:** gateway는 이벤트→prompt **배달만**(라우팅·self-echo·debounce·retry). **[agent/cursor](agent/cursor/)** 는 localhost runner + **factory-mcp**로 티켓을 읽고 작업한다. gateway는 MCP/티켓 mutate를 하지 않는다.
 13. **Space partition당 gateway+cursor 1세트:** 부트스트랩은 env **`FACTORY_BASE_URL` + `CLIENT_NAMES`(Space `clients.name`, UNIQUE) + `GATEWAY_SESSION_COOKIE`** 다. gateway는 이름으로 Space UUID를 resolve한 뒤 events/flow-gates에 `client_ids`로 넘긴다(파일에 UUID 고정 금지). 런타임 agents 정본은 손편집 `agents.yaml`이 아니라 **Space/Project People·settings 합성** — `GET /api/agent/runtime-config`가 AgentsFile 동등 JSON을 생성한다. `CLIENT_NAMES` 생략/빈 값은 전 Space(legacy single-GW). 겹침·커버리지는 운영 계약(Worker lease 없음). 인스턴스마다 별 PVC·별 세션 쿠키·별 checkpoint(`acked_id`). 한 인스턴스 안에서는 cursor parent(SDK 미로드) + **공유 SDK worker pool**; `ticket_id` 뮤텍스. persona는 `max_active_per_persona`까지 서로 다른 티켓을 동시에 처리한다(기본 1). prompt는 **202** 비차단. gateway `acked_id`는 accept 또는 409 `busy`/`skipped_mutex`를 retry에 보관한 뒤 전진한다. 5xx·네트워크 실패는 ack를 멈춘다.
 14. **PVC:** 인스턴스당 볼륨 **1개**(`/data`). 작업 상태는 **경로 격리** — `gateway/` vs `workspaces/{persona}/`(MEMORY·chats·git·세션 쿠키 비공유). persona별 PVC N개는 후순위.
-15. **플랫폼 admin · 가입 · 탈퇴:** `users.is_admin`. 시드 admin은 `ADMIN_EMAIL`+`ADMIN_PASSWORD`(없으면 만들지 않음). 마지막 admin은 강등·자기 soft-delete 할 수 없다. **공개 가입**(`POST /api/auth/register`)은 이메일 도메인이 어떤 Space의 `client_email_domains`에 등록된 경우에만 허용되고, 메일 인증(`email_verified_at`) 전에는 세션·로그인을 주지 않는다. 인증 성공 시 도메인이 일치하는 Space에 `member`로 자동 합류한다. **탈퇴**는 `users.deleted_at` soft-delete(세션 전량 삭제·login/`me` 거부); membership·작성 콘텐츠는 유지하고 TTL hard-purge는 하지 않는다. soft-deleted 이메일은 unverified와 같이 register로 같은 `users.id`를 재사용하고, verify 시 `deleted_at`을 비워 재활성한다. People 초대(`email`/`user_id`)는 기존과 같다. Ticket/Comment CRUD는 Space/Project `owner`|`member`(및 작성자 삭제 가드)로만 결정한다.
+15. **플랫폼 admin · 가입 · 탈퇴:** `users.is_admin`. 시드 admin은 `ADMIN_EMAIL`+`ADMIN_PASSWORD`(없으면 만들지 않음). 마지막 admin은 강등·자기 soft-delete 할 수 없다. **공개 가입**(`POST /api/auth/register`)은 이메일 도메인이 어떤 Space의 `client_email_domains`에 등록된 경우에만 허용되고, 메일 인증(`email_verified_at`) 전에는 세션·로그인을 주지 않는다. 인증 성공 시 도메인이 일치하는 Space에 `member`로 자동 합류한다. **Agent 계정**(`users.account_kind=agent`)은 플랫폼 admin이 `/admin`에서 비밀번호를 넣어 생성·수정·삭제한다(메일 verify 없음·즉시 verified). agent 삭제는 soft-delete + Space/Project 멤버십·세션 제거(티켓/`created_by` 유지); human hard/admin-delete는 없다. **탈퇴**는 `users.deleted_at` soft-delete(세션 전량 삭제·login/`me` 거부); membership·작성 콘텐츠는 유지하고 TTL hard-purge는 하지 않는다. soft-deleted 이메일은 unverified와 같이 register로 같은 `users.id`를 재사용하고, verify 시 `deleted_at`을 비워 재활성한다. People 초대(`email`/`user_id`)는 기존과 같다. Ticket/Comment CRUD는 Space/Project `owner`|`member`(및 작성자 삭제 가드)로만 결정한다. runtime-config 합성은 `deleted_at IS NULL` 멤버만 포함한다.
 16. **Ticket body format:** `tickets.description`과 `comments.body`는 **Markdown(GFM) 정본**이다. Agent·사람은 MD로 쓰고, SPA는 sanitize 후 렌더한다. `format` 컬럼은 두지 않는다. raw HTML은 계약상 보장하지 않으며, 표시 경로에서만 allowlist sanitize한다.
 
 ## 2. 컴포넌트
@@ -45,6 +45,7 @@ email TEXT NOT NULL UNIQUE COLLATE NOCASE,
 password_hash TEXT NOT NULL,
 name TEXT NOT NULL,
 is_admin INTEGER NOT NULL DEFAULT 0,  -- 0|1 플랫폼 admin
+account_kind TEXT NOT NULL DEFAULT 'human' CHECK (account_kind IN ('human', 'agent')),  -- agent = admin 프로비저닝(메일 verify 없음)
 email_verified_at TEXT,              -- NULL = 미인증(로그인·세션 불가); 시드·기존 행은 created_at backfill
 deleted_at TEXT,                     -- NULL = 활성; 설정 시 soft-delete(로그인·검색·admin 목록 제외)
 created_at TEXT NOT NULL
@@ -238,8 +239,10 @@ CHECK (successor_id != blocker_id)
 | PATCH | `/api/users/me` | `{ name?, email? }` → `{ user }` (email 변경 시 UNIQUE 충돌 → 409). `is_admin` 변경 불가 |
 | DELETE | `/api/users/me` | soft-delete: `deleted_at` 설정·세션 전량 삭제·Clear-Cookie → `{ ok: true }`. 마지막 플랫폼 admin → `400 last_admin` |
 | GET | `/api/users/search?q=` | 세션 필요. name/email 부분일치(**`deleted_at IS NULL`만**). `q` ≥ 2자, `limit` 기본 10·최대 20. `{ users: [{ id, email, name }] }` — 전량 목록 없음 |
-| GET | `/api/admin/users` | 플랫폼 admin만. `{ users: [{ id, email, name, is_admin, created_at }] }` — soft-deleted 제외 |
-| PATCH | `/api/admin/users/:id` | `{ is_admin }` — 플랫폼 admin만. 마지막 admin 강등 → 400 `last_admin` |
+| GET | `/api/admin/users` | 플랫폼 admin만. `{ users: [{ id, email, name, is_admin, account_kind, created_at }] }` — soft-deleted 제외 |
+| POST | `/api/admin/users` | `{ email, name, password, account_kind: "agent" }` — 플랫폼 admin만. 메일 verify 없이 `email_verified_at=now`, `is_admin=false`. `password` ≥ 8. email 충돌 → `409 email_taken`. domain allowlist 불필요 |
+| PATCH | `/api/admin/users/:id` | `{ is_admin? }` 전원; **agent만** `{ name?, email?, password? }` 추가. 마지막 admin 강등 → 400 `last_admin`. human에 name/email/password → `400 not_agent`. email UNIQUE 충돌 → 409 |
+| DELETE | `/api/admin/users/:id` | **agent만** soft-delete(`deleted_at`) + 세션·`client_members`·`project_members` 제거. human → `400 not_agent`. 티켓/`created_by` 이력은 유지 |
 
 ### Clients
 

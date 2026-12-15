@@ -1,9 +1,12 @@
+export type AccountKind = "human" | "agent";
+
 export type User = {
   id: string;
   email: string;
   name: string;
   created_at: string;
   is_admin: boolean;
+  account_kind?: AccountKind;
 };
 
 export type MemberLane = "pm" | "ta" | "qa" | "aa" | "km" | "developer" | "mm";
@@ -436,11 +439,26 @@ export const client = {
     api<{ ok: boolean }>(`/api/files/${id}`, { method: "DELETE" }),
 
   adminUsers: () => api<{ users: User[] }>("/api/admin/users"),
-  patchAdminUser: (id: string, body: { is_admin: boolean }) =>
+  createAdminUser: (body: {
+    email: string;
+    name: string;
+    password: string;
+    account_kind: "agent";
+  }) =>
+    api<{ user: User }>("/api/admin/users", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  patchAdminUser: (
+    id: string,
+    body: { is_admin?: boolean; name?: string; email?: string; password?: string },
+  ) =>
     api<{ user: User }>(`/api/admin/users/${id}`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
+  deleteAdminUser: (id: string) =>
+    api<{ ok: boolean }>(`/api/admin/users/${id}`, { method: "DELETE" }),
 
   /** On-demand agent wake → manual_prompt outbox (fire-and-forget). */
   postAgentPrompt: (body: {

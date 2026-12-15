@@ -154,7 +154,7 @@ erDiagram
 | `DELETE /api/users/me` | soft-delete(`deleted_at`)+세션 삭제; 마지막 admin → `last_admin` |
 | `POST /api/auth/password` | `{ current_password, new_password }` |
 | `GET /api/users/search?q=` | name/email 타입어헤드(`deleted_at IS NULL`). `q` ≥ 2, `limit` ≤ 20 |
-| `GET /api/admin/users`, `PATCH /api/admin/users/:id` | 플랫폼 admin만. `{ is_admin }`; soft-deleted 제외 |
+| `GET/POST/PATCH/DELETE /api/admin/users[/:id]` | 플랫폼 admin. agent 계정 프로비저닝(즉시 verified)·soft-delete+멤버십 제거; human은 is_admin만 |
 | `GET /api/search?q=` | 멤버십 범위 Issues/Projects/Spaces |
 
 ### 4.2 Clients
@@ -252,7 +252,7 @@ backend/src/
   middleware/auth.ts    # 세션 → user, 멤버십 가드
   routes/
     auth.ts
-    admin.ts              # GET/PATCH /api/admin/users
+    admin.ts              # GET/POST/PATCH/DELETE /api/admin/users (agent CRUD)
     clients.ts
     projects.ts
     tickets.ts          # kanban + timeline + activities + agent append

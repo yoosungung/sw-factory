@@ -382,6 +382,7 @@ export async function composeRuntimeConfig(
        FROM client_members cm
        JOIN users u ON u.id = cm.user_id
        WHERE cm.client_id IN (${placeholders})
+         AND u.deleted_at IS NULL
        ORDER BY u.name ASC`,
     )
     .bind(...clientIds)

@@ -2010,6 +2010,102 @@ describe("platform admin", () => {
     expect((invited.json.member as Json).user_id).toBe(member.userId);
   });
 
+  it("creates, patches, and soft-deletes agent accounts without email verify", async () => {
+    const admin = await register("AgentAdmin", { admin: true });
+    const space = await createClient(admin.cookie, `AgentProv_${crypto.randomUUID().slice(0, 8)}`);
+
+    const created = await request(
+      "/api/admin/users",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          email: `bot-${crypto.randomUUID().slice(0, 8)}@example.com`,
+          name: "bot-dev",
+          password: "password123",
+          account_kind: "agent",
+        }),
+      },
+      admin.cookie,
+    );
+    expect(created.status).toBe(201);
+    const bot = created.json.user as Json;
+    expect(bot.account_kind).toBe("agent");
+    expect(bot.is_admin).toBe(false);
+    const botId = bot.id as string;
+    const botEmail = bot.email as string;
+
+    const login = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: botEmail, password: "password123" }),
+    });
+    expect(login.status).toBe(200);
+
+    await request(
+      `/api/clients/${space}/members`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          user_id: botId,
+          role: "member",
+          lane: "developer",
+          agent_type: "sessions",
+        }),
+      },
+      admin.cookie,
+    );
+
+    const patched = await request(
+      `/api/admin/users/${botId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: "bot-renamed",
+          password: "password456",
+        }),
+      },
+      admin.cookie,
+    );
+    expect(patched.status).toBe(200);
+    expect((patched.json.user as Json).name).toBe("bot-renamed");
+
+    const login2 = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: botEmail, password: "password456" }),
+    });
+    expect(login2.status).toBe(200);
+
+    const human = await register("HumanNoDelete");
+    const denyHuman = await request(
+      `/api/admin/users/${human.userId}`,
+      { method: "DELETE" },
+      admin.cookie,
+    );
+    expect(denyHuman.status).toBe(400);
+    expect(denyHuman.json.error).toBe("not_agent");
+
+    const del = await request(
+      `/api/admin/users/${botId}`,
+      { method: "DELETE" },
+      admin.cookie,
+    );
+    expect(del.status).toBe(200);
+    expect(del.json.ok).toBe(true);
+
+    const members = await request(`/api/clients/${space}/members`, {}, admin.cookie);
+    expect(members.status).toBe(200);
+    const list = members.json.members as Json[];
+    expect(list.some((m) => m.user_id === botId)).toBe(false);
+
+    const loginGone = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: botEmail, password: "password456" }),
+    });
+    expect(loginGone.status).toBe(401);
+
+    const listed = await request("/api/admin/users", {}, admin.cookie);
+    expect((listed.json.users as Json[]).some((u) => u.id === botId)).toBe(false);
+  });
+
   it("seeds admin from ADMIN_EMAIL when none exist and refuses demoting the last admin", async () => {
     const { ensureSeedAdmin } = await import("../src/lib/seed-admin");
     await env.DB.prepare(`UPDATE users SET is_admin = 0`).run();
