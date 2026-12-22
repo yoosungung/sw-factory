@@ -7,7 +7,7 @@ import {
 } from "./ticket-no";
 import type { AgentEvent, PersonaConfig } from "./types";
 
-export type HitlKind = "approval" | "mention";
+export type HitlKind = "approval" | "blocked" | "mention";
 
 export type HitlDetect = {
   kind: HitlKind;
@@ -30,6 +30,8 @@ export type HitlLabels = {
   projectLabel: string;
   assigneeLabel: string;
   actorLabel: string;
+  /** Body of the comment that @mentioned the recipient (mention kind only). */
+  mentionText?: string;
 };
 
 export type HitlSendMail = (msg: HitlMailMessage) => Promise<void>;
@@ -82,14 +84,18 @@ export function detectHitlMail(
   if (humans.size === 0) return null;
 
   if (event.event_type === "ticket_updated") {
+    // Only when blocked/waiting_for_approval is (newly) assigned to a human.
     const fields = changedFields(event.payload);
-    if (!fields.includes("status")) return null;
-    if (event.payload.status !== "waiting_for_approval") return null;
+    if (!fields.includes("status") && !fields.includes("assignee_id")) {
+      return null;
+    }
+    const status = event.payload.status;
+    if (status !== "waiting_for_approval" && status !== "blocked") return null;
     if (!event.assignee_user_id || !humans.has(event.assignee_user_id)) {
       return null;
     }
     return {
-      kind: "approval",
+      kind: status === "blocked" ? "blocked" : "approval",
       ticket_id: event.ticket_id,
       recipient_user_ids: [event.assignee_user_id],
     };
@@ -190,6 +196,32 @@ async function fetchTicketTitle(opts: {
   }
 }
 
+async function fetchCommentBody(opts: {
+  factoryBaseUrl: string;
+  sessionCookie?: string;
+  ticketId: string;
+  commentId: string;
+  fetchImpl?: typeof fetch;
+}): Promise<string | undefined> {
+  const cookie = opts.sessionCookie?.trim();
+  if (!cookie) return undefined;
+  const fetchFn = opts.fetchImpl ?? fetch;
+  const base = opts.factoryBaseUrl.replace(/\/$/, "");
+  try {
+    const res = await fetchFn(`${base}/api/tickets/${opts.ticketId}/comments`, {
+      headers: { Cookie: cookie },
+    });
+    if (!res.ok) return undefined;
+    const json = (await res.json()) as {
+      comments?: Array<{ id?: string; body?: string }>;
+    };
+    const body = json.comments?.find((c) => c.id === opts.commentId)?.body?.trim();
+    return body || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function resolveHitlLabels(opts: {
   event: AgentEvent;
   detect: HitlDetect;
@@ -222,6 +254,18 @@ export async function resolveHitlLabels(opts: {
     fetchImpl: opts.fetchImpl,
   });
 
+  const commentId = event.payload.comment_id;
+  const mentionText =
+    detect.kind === "mention" && typeof commentId === "string"
+      ? await fetchCommentBody({
+          factoryBaseUrl: opts.factoryBaseUrl,
+          sessionCookie: opts.sessionCookie,
+          ticketId: detect.ticket_id,
+          commentId,
+          fetchImpl: opts.fetchImpl,
+        })
+      : undefined;
+
   return {
     ticketLabel: title ?? ticketNo,
     ticketTitle: title,
@@ -229,6 +273,7 @@ export async function resolveHitlLabels(opts: {
     projectLabel: projectName || event.project_id || "(none)",
     assigneeLabel: personaLabel(event.assignee_user_id, agents),
     actorLabel: personaLabel(event.actor_user_id, agents),
+    ...(mentionText ? { mentionText } : {}),
   };
 }
 
@@ -240,11 +285,13 @@ export function composeMessage(
   labels?: HitlLabels,
 ): HitlMailMessage {
   const base = factoryBaseUrl.replace(/\/$/, "");
-  const projectUrl = event.project_id
-    ? `${base}/projects/${event.project_id}?view=board`
-    : base;
+  const ticketUrl = `${base}/browse/${detect.ticket_id}`;
   const kindLabel =
-    detect.kind === "approval" ? "waiting_for_approval" : "human @mention";
+    detect.kind === "approval"
+      ? "waiting_for_approval"
+      : detect.kind === "blocked"
+        ? "blocked"
+        : "human @mention";
   const ticketLabel =
     labels?.ticketLabel ?? detect.ticket_id.slice(0, 8);
   const subject = `[factory HITL] ${kindLabel} · ${ticketLabel}`;
@@ -264,7 +311,8 @@ export function composeMessage(
     `actor: ${labels?.actorLabel ?? event.actor_user_id}`,
     `event_type: ${event.event_type}`,
     `event_id: ${event.id}`,
-    `Open: ${projectUrl}`,
+    `Open: ${ticketUrl}`,
+    ...(labels?.mentionText ? ["", "comment:", labels.mentionText] : []),
     "",
     "SPA in-app notifications are out of scope; this is gateway ops mail only.",
   ].join("\n");
