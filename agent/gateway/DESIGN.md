@@ -14,11 +14,11 @@ GitHub 원본 개념: CursorBridge Listener / Router / DeferredDispatch / Resili
 | prompt 조립 → cursor에 전달 | `add_comment` / `PATCH ticket` |
 | 로컬 retry 큐 · `acked_id` checkpoint | SDK import / inference |
 | `settings.schedules[]` 로컬 cron · catch-up | Worker Cron `schedule_tick` outbox |
-| HITL mail (human approval/mention → ops 메일) | SPA/API notifications 제품 · PM 메일 도구 · 제2 outbox 컨슈머 |
+| HITL mail (human blocked/approval 할당·mention → ops 메일) | SPA/API notifications 제품 · PM 메일 도구 · 제2 outbox 컨슈머 |
 
 **갭(의도):** FS `dependency_cleared`는 Worker가 후속 `ticket_updated`로 append한다. gateway는 기존 assignee/`ticket_updated` 라우팅만 쓰며 전용 prompt 분기는 두지 않는다.
 
-**HITL mail:** 동일 tick에서 `type: human`에 대한 `waiting_for_approval`(payload `status`) 또는 human `@mention`만 메일 발송. **수신자는 agents.yaml human의 `email`(담당 assignee / mention 대상)**. `type: sessions` agent는 감지·수신 모두 제외. 기본 경로는 Worker `POST /api/agent/hitl-mail`(`HITL_EMAIL`)이며, `HITL_GMAIL_*`가 모두 있으면 Gmail API. 활성화: `HITL_MAIL=1` 또는 `HITL_MAIL_TO` 존재(레거시 enable). 실패해도 `acked_id`는 막지 않는다. dedupe는 `data-dir/hitl-mail-sent.json`(TTL, key=`ticket:kind:email`). Subject/body는 human-facing labels.
+**HITL mail:** 동일 tick에서 (a) `ticket_updated`로 `status`가 `blocked`/`waiting_for_approval`인 채 **human에게 새로 할당**(`changed_fields`에 `status` 또는 `assignee_id`; 이미 해당 상태에서 title 등만 바뀌면 미발송), (b) `comment_added`의 human `@mention`만 메일 발송(mention 없는 단순 `comment_added`·기타 `ticket_updated`는 미발송). 본문 `Open:`은 `/browse/<ticket_id>` 링크, mention 메일은 `GET /api/tickets/:id/comments`로 찾은 해당 코멘트 본문(`comment:`)을 포함(실패 시 생략). kind: `approval`·`blocked`·`mention`. **수신자는 agents.yaml human의 `email`(담당 assignee / mention 대상)**. `type: sessions` agent는 감지·수신 모두 제외. 기본 경로는 Worker `POST /api/agent/hitl-mail`(`HITL_EMAIL`)이며, `HITL_GMAIL_*`가 모두 있으면 Gmail API. 활성화: `HITL_MAIL=1` 또는 `HITL_MAIL_TO` 존재(레거시 enable). 실패해도 `acked_id`는 막지 않는다. dedupe는 `data-dir/hitl-mail-sent.json`(TTL, key=`ticket:kind:email`). Subject/body는 human-facing labels.
 
 ## Layout
 

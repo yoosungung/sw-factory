@@ -142,6 +142,133 @@ describe("detectHitlMail", () => {
   });
 });
 
+describe("detectHitlMail assignment rules", () => {
+  const mk = (
+    payload: Record<string, unknown>,
+    assignee: string | null = ADMIN.user_id,
+  ): AgentEvent => ({
+    id: "ea",
+    at: "2026-01-01T00:00:00.000Z",
+    event_type: "ticket_updated",
+    ticket_id: "t1",
+    project_id: "p1",
+    actor_user_id: PM.user_id,
+    assignee_user_id: assignee,
+    payload,
+  });
+
+  it("detects blocked assigned to human", () => {
+    expect(
+      detectHitlMail(mk({ changed_fields: ["status"], status: "blocked" }), [PM, ADMIN]),
+    ).toEqual({ kind: "blocked", ticket_id: "t1", recipient_user_ids: [ADMIN.user_id] });
+  });
+
+  it("detects reassignment to human while already blocked", () => {
+    expect(
+      detectHitlMail(mk({ changed_fields: ["assignee_id"], status: "blocked" }), [PM, ADMIN])
+        ?.kind,
+    ).toBe("blocked");
+  });
+
+  it("ignores unrelated field change while blocked/waiting", () => {
+    for (const status of ["blocked", "waiting_for_approval"]) {
+      expect(
+        detectHitlMail(mk({ changed_fields: ["title"], status }), [PM, ADMIN]),
+      ).toBeNull();
+    }
+  });
+
+  it("ignores blocked assigned to sessions agent", () => {
+    expect(
+      detectHitlMail(mk({ changed_fields: ["status"], status: "blocked" }, PM.user_id), [
+        PM,
+        ADMIN,
+      ]),
+    ).toBeNull();
+  });
+
+  it("ignores comment_added without human mention", () => {
+    expect(
+      detectHitlMail(
+        { ...mk({ comment_id: "c1", mention_user_ids: [] }), event_type: "comment_added" },
+        [PM, ADMIN],
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("composeMessage link and mention body", () => {
+  const event: AgentEvent = {
+    id: "e9",
+    at: "2026-01-01T00:00:00.000Z",
+    event_type: "comment_added",
+    ticket_id: "t-link",
+    project_id: "p1",
+    actor_user_id: PM.user_id,
+    assignee_user_id: PM.user_id,
+    payload: { comment_id: "c1", mention_user_ids: [ADMIN.user_id] },
+  };
+
+  it("links to the ticket and includes mention comment text", () => {
+    const msg = composeMessage(
+      event,
+      { kind: "mention", ticket_id: "t-link", recipient_user_ids: [ADMIN.user_id] },
+      "eric@example.com",
+      "https://factory.example/",
+      {
+        ticketLabel: "T",
+        projectLabel: "sw-factory",
+        assigneeLabel: "pm",
+        actorLabel: "pm",
+        mentionText: "@eric 확인 부탁",
+      },
+    );
+    expect(msg.text).toContain("Open: https://factory.example/browse/t-link");
+    expect(msg.text).toContain("comment:\n@eric 확인 부탁");
+  });
+
+  it("labels blocked kind", () => {
+    const msg = composeMessage(
+      event,
+      { kind: "blocked", ticket_id: "t-link", recipient_user_ids: [ADMIN.user_id] },
+      "eric@example.com",
+      "https://factory.example",
+    );
+    expect(msg.subject).toContain("blocked");
+  });
+
+  it("fetches mention comment text via GET comments", async () => {
+    const dataDir = await tempDir();
+    const sent: string[] = [];
+    const fakeFetch: typeof fetch = async (input) => {
+      if (String(input).endsWith("/api/tickets/t-link/comments")) {
+        return new Response(
+          JSON.stringify({
+            comments: [
+              { id: "c0", body: "other" },
+              { id: "c1", body: "@eric 확인 부탁" },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("nf", { status: 404 });
+    };
+    await maybeSendHitlMail({
+      event,
+      agents: [PM, ADMIN],
+      dataDir,
+      factoryBaseUrl: "https://factory.example",
+      sessionCookie: "lt_session=test",
+      mail: { to: "x@example.com", sendMail: async (m) => void sent.push(m.text) },
+      fetchImpl: fakeFetch,
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("@eric 확인 부탁");
+    expect(sent[0]).toContain("/browse/t-link");
+  });
+});
+
 describe("composeMessage human labels", () => {
   const baseEvent: AgentEvent = {
     id: "e1",
