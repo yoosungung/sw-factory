@@ -5,6 +5,7 @@ import { formatTickError } from "./errors";
 import { hitlMailFromEnv } from "./hitl-mail";
 import type { GatewayConfig } from "./types";
 import { runLoop } from "./run-loop";
+import { createAuthRecovery } from "./session";
 
 function usage(): never {
   const bin = path.basename(process.argv[1] ?? "sw-factory-gateway");
@@ -71,6 +72,13 @@ async function main() {
     hitlMail: hitlMailFromEnv(),
   };
 
+  const loginEmail = process.env.FACTORY_LOGIN_EMAIL?.trim();
+  const loginPassword = process.env.FACTORY_LOGIN_PASSWORD;
+  const recoverAuth =
+    loginEmail && loginPassword
+      ? createAuthRecovery({ config, email: loginEmail, password: loginPassword })
+      : null;
+
   const intervalMs = file.settings.poll_interval_ms ?? 3000;
   const ac = new AbortController();
   process.on("SIGINT", () => ac.abort());
@@ -98,6 +106,16 @@ async function main() {
     },
     onError: (err) => {
       console.error(JSON.stringify({ msg: "tick_error", error: formatTickError(err) }));
+      recoverAuth?.(err).then(
+        (ok) => {
+          if (ok) console.log(JSON.stringify({ msg: "session_relogin_ok" }));
+        },
+        (e) => {
+          console.error(
+            JSON.stringify({ msg: "session_relogin_error", error: formatTickError(e) }),
+          );
+        },
+      );
     },
   });
 }

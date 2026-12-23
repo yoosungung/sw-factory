@@ -68,7 +68,7 @@ npm run agent:gateway:build
 ./agent/gateway/dist/sw-factory-gateway --config agent/cursor/reference/agents.yaml.sample --data-dir /tmp/swf-data/gateway
 ```
 
-환경: `GATEWAY_SESSION_COOKIE`, 선택 `FACTORY_BASE_URL`, `CURSOR_API_KEY`(실 SDK; 없으면/`--mock`이면 mock), HITL Gmail 변수(위).
+환경: `GATEWAY_SESSION_COOKIE`, 선택 `FACTORY_LOGIN_EMAIL`+`FACTORY_LOGIN_PASSWORD`(있으면 Worker 401 시 재로그인해 메모리 쿠키 교체·60s throttle; `.env`는 갱신 안 함), 선택 `FACTORY_BASE_URL`, `CURSOR_API_KEY`(실 SDK; 없으면/`--mock`이면 mock), HITL Gmail 변수(위).
 
 **Space shard (A14/A15):** 부트스트랩 `FACTORY_BASE_URL` + `CLIENT_NAMES` + `GATEWAY_SESSION_COOKIE` → `GET /api/agent/runtime-config`이 People/settings를 AgentsFile로 합성(`settings.client_ids` = resolve UUID; sessions `repo_ids` = name/persona↔project `repo_id` 자기 project만·`km`→`org-wiki`; `pm.roadmaps` = Space `mode=development`+git). 다중 Space 합성: runtime 용량=max·주기=min, schedules는 `id` 병합(cron/prompt 충돌 시 `schedule_conflict`). 레거시 `--config agents.yaml`도 가능. 생략/`[]` = 전 Space(legacy single-GW). 멀티 인스턴스 시 **배타 partition**(겹침·커버리지는 운영 계약; Worker lease 없음), 인스턴스마다 **별 PVC**·**별 세션 쿠키**·별 `acked_id`. events/flow-gates는 서버측 `client_ids` 필터만 사용. persona는 해당 Space `client_members`(`agent_type=sessions` + `lane`)여야 wake된다.
 
