@@ -42,6 +42,7 @@ tail -f .tools/local-logs/daily-restart.launchd.out.log
 |------|-----|
 | 시각 | `SWF_DAILY_RESTART_HOUR` / `SWF_DAILY_RESTART_MINUTE` (기본 `4` / `0`, **로컬 타임존**) |
 | 동작 | (A19) `reconcile-agent-workspaces.sh` → `restart-launchagents.sh` (sticky 비움 → cursor → gateway) |
+| 브랜치 정리 | reconcile 뒤 `prune-merged-branches.sh`가 repo 루트와 `workspaces/*/repos/*`의 `[gone]` 로컬 브랜치 삭제 (`PRUNE_BRANCHES_ON_DAILY=0`으로 생략) |
 | reconcile | `CLIENT_NAMES`→runtime-config(또는 yaml) sessions에 번들·쿠키·repos; 로그인 실패는 soft-continue |
 | 비동작 | 이미 ack된 outbox 재배달 없음 · factory **유저 생성**은 안 함(A20) · `RECONCILE_ON_DAILY=0`이면 reconcile 생략 |
 

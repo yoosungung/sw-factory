@@ -12,6 +12,7 @@
 | [`deploy/agents.yaml`](../deploy/agents.yaml) | 레거시/캐시 (SSOT는 Space People+settings; `import-runtime-config.ts`) |
 | [`scripts/import-runtime-config.ts`](import-runtime-config.ts) | `CLIENT_NAMES` → runtime-config → yaml materialize |
 | [`scripts/reconcile-agent-workspaces.sh`](reconcile-agent-workspaces.sh) | A19: sessions workspace reconcile (번들·쿠키·repos; dawn/ops) |
+| [`scripts/prune-merged-branches.sh`](prune-merged-branches.sh) | upstream이 `[gone]`(머지 후 원격 자동 삭제)인 로컬 브랜치 삭제 + `fetch.prune=true`. 사용: `[--workspaces DIR] [repo…]`; 현재 브랜치·worktree 체크아웃·upstream 없는 브랜치는 유지. daily-restart에서 호출(`PRUNE_BRANCHES_ON_DAILY=0`으로 생략) |
 
 Docker: [../deploy/local/run-docker.sh](../deploy/local/run-docker.sh) · `stop-docker.sh`.
 

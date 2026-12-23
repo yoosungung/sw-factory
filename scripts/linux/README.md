@@ -41,6 +41,7 @@ tail -f .tools/local-logs/daily-restart.systemd.out.log
 |------|-----|
 | 시각 | `SWF_DAILY_RESTART_HOUR` / `SWF_DAILY_RESTART_MINUTE` (기본 `4` / `0`, **로컬 타임존**) |
 | 동작 | reconcile → `restart-user-units.sh` (sticky 비움 → cursor → gateway) |
+| 브랜치 정리 | reconcile 뒤 `prune-merged-branches.sh`로 `[gone]` 로컬 브랜치 삭제 (`PRUNE_BRANCHES_ON_DAILY=0`으로 생략) |
 | 비동작 | ack된 outbox 재배달 없음 · factory 유저 생성 없음(A20) · `RECONCILE_ON_DAILY=0`이면 reconcile 생략 |
 
 ```bash

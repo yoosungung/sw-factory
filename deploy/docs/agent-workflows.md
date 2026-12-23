@@ -119,6 +119,7 @@ New → In Progress → Review → Deploying Test → QA → Deploying Prod → 
   → status Review, assignee pm, @pm + PR URL
   → CI/피드백 대기 = 침묵 (되멘션 금지)
   → (merge 후 bounce) 다시 main pull 후 부분 수정만 재착수
+  → PR 머지/close 후 원격·로컬 head 브랜치·worktree 삭제 (git-ship Branch cleanup; 새벽 prune-merged-branches.sh가 안전망)
 ```
 
 ### 3.2 규칙
