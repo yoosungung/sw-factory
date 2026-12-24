@@ -160,6 +160,9 @@
 | Description | — | 내용 입력 |
 | Due date | — | 마감일 |
 | Status | — | **Backlog 기본** (compact도 이 값으로 POST; expand에서 변경 가능) |
+| Attachments | — | 다이얼로그 내 붙여넣기(Ctrl/⌘+V, 화면 캡처) · 드롭 · 파일 선택 → 목록(✕ 제거) |
+
+Attachments는 티켓 `POST` 성공 후 순차 업로드(`>256KB`는 direct upload, IssuePanel과 동일). 업로드 실패해도 티켓은 유지한 채 issue를 연다(패널 Files 탭에서 재첨부).
 
 expand / dock(선택) / Esc. 성공 → 보드 Backlog 컬럼에 카드 + issue 오픈.
 

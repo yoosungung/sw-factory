@@ -10,6 +10,8 @@ afterEach(() => {
 const createTicket = vi.fn(async () => ({
   ticket: { id: "t-new", project_id: "p1", title: "Hello" },
 }));
+const uploadFile = vi.fn(async (..._args: unknown[]) => ({ file: {} }));
+const uploadFileDirect = vi.fn(async (..._args: unknown[]) => ({ file: {} }));
 
 vi.mock("../../api", async () => {
   const actual = await vi.importActual<typeof import("../../api")>("../../api");
@@ -24,6 +26,8 @@ vi.mock("../../api", async () => {
         ],
       })),
       createTicket: (...args: unknown[]) => createTicket(...args),
+      uploadFile: (...args: unknown[]) => uploadFile(...args),
+      uploadFileDirect: (...args: unknown[]) => uploadFileDirect(...args),
     },
   };
 });
@@ -135,5 +139,66 @@ describe("CreateIssueDialog compact Description", () => {
         }),
       );
     });
+  });
+});
+
+describe("CreateIssueDialog attachments", () => {
+  beforeEach(() => {
+    createTicket.mockClear();
+    uploadFile.mockClear();
+    uploadFileDirect.mockClear();
+  });
+
+  function fillSummary() {
+    fireEvent.change(screen.getByPlaceholderText(/What needs to be done/), {
+      target: { value: "With shot" },
+    });
+  }
+
+  it("adds pasted image and uploads it after create", async () => {
+    const onCreated = vi.fn();
+    renderDialog({ onCreated });
+    fillSummary();
+    const shot = new File(["png"], "image.png", { type: "image/png" });
+    fireEvent.paste(document.querySelector("form.create-dialog")!, {
+      clipboardData: { files: [shot], items: [] },
+    });
+    expect(screen.getByText("image.png")).toBeInTheDocument();
+
+    fireEvent.submit(document.querySelector("form.create-dialog")!);
+    await waitFor(() => expect(uploadFile).toHaveBeenCalledWith("t-new", shot));
+    expect(onCreated).toHaveBeenCalledWith("p1", "t-new");
+  });
+
+  it("adds files from picker and removes with ✕", () => {
+    renderDialog();
+    const f = new File(["a"], "a.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText(/^Attachments/), { target: { files: [f] } });
+    expect(screen.getByText("a.png")).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle("Remove a.png"));
+    expect(screen.queryByText("a.png")).toBeNull();
+  });
+
+  it("uses direct upload for files over 256KB", async () => {
+    renderDialog();
+    fillSummary();
+    const big = new File([new Uint8Array(256 * 1024 + 1)], "big.png", { type: "image/png" });
+    fireEvent.drop(document.querySelector("form.create-dialog")!, {
+      dataTransfer: { files: [big] },
+    });
+    fireEvent.submit(document.querySelector("form.create-dialog")!);
+    await waitFor(() => expect(uploadFileDirect).toHaveBeenCalledWith("t-new", big));
+    expect(uploadFile).not.toHaveBeenCalled();
+  });
+
+  it("still opens the ticket when upload fails", async () => {
+    uploadFile.mockRejectedValueOnce(new Error("boom"));
+    const onCreated = vi.fn();
+    renderDialog({ onCreated });
+    fillSummary();
+    const f = new File(["a"], "a.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText(/^Attachments/), { target: { files: [f] } });
+    fireEvent.submit(document.querySelector("form.create-dialog")!);
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith("p1", "t-new"));
   });
 });

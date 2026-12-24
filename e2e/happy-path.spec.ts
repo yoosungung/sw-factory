@@ -1,5 +1,13 @@
 import { test, expect } from "@playwright/test";
-import { clickEl, createIssue, createSoftwareProject, createSpace, fillField, loginAsAdmin } from "./helpers";
+import {
+  clickEl,
+  createIssue,
+  createSoftwareProject,
+  createSpace,
+  fillField,
+  loginAsAdmin,
+  submitForm,
+} from "./helpers";
 
 test.describe("happy path", () => {
   test("space → project → create issue on board", async ({ page }) => {
@@ -74,6 +82,37 @@ test.describe("happy path", () => {
     const panel = page.getByRole("dialog");
     await expect(panel).toBeVisible();
     await expect(panel.locator(".issue-desc-view .rich-content")).toContainText(body);
+  });
+
+  test("Create attaches pasted screenshot and picked file", async ({ page }) => {
+    await loginAsAdmin(page);
+    await createSpace(page, `AT Space ${Date.now()}`);
+    await createSoftwareProject(page, `AT Proj ${Date.now()}`);
+
+    await clickEl(page.locator(".top-nav .btn-create"));
+    const dialog = page.locator("form.create-dialog");
+    const title = `AT Issue ${Date.now()}`;
+    await fillField(dialog.getByPlaceholder("What needs to be done?"), title);
+
+    await dialog.evaluate((form) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" }));
+      form.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }));
+    });
+    await dialog.getByLabel(/^Attachments/).setInputFiles({
+      name: "legacy.png",
+      mimeType: "image/png",
+      buffer: Buffer.from([137, 80, 78, 71]),
+    });
+    await expect(dialog.getByText("shot.png")).toBeVisible();
+    await expect(dialog.getByText("legacy.png")).toBeVisible();
+
+    await submitForm(dialog);
+    await expect(dialog).toHaveCount(0);
+    const panel = page.getByRole("dialog");
+    await clickEl(panel.getByRole("tab", { name: /Files/ }));
+    await expect(panel.getByRole("link", { name: "shot.png" })).toBeVisible();
+    await expect(panel.getByRole("link", { name: "legacy.png" })).toBeVisible();
   });
 
   test("issue Details Parent and Children show title only", async ({ page }) => {

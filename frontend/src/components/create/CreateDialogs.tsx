@@ -52,8 +52,14 @@ export function CreateIssueDialog({
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [attachments, setAttachments] = useState<File[]>([]);
 
   useEscape(onClose, true);
+
+  function addFiles(list: FileList | File[] | null | undefined) {
+    const files = Array.from(list ?? []);
+    if (files.length) setAttachments((prev) => [...prev, ...files]);
+  }
 
   useEffect(() => {
     if (defaultProjectId) setProjectId(defaultProjectId);
@@ -105,7 +111,19 @@ export function CreateIssueDialog({
         ...(defaultMilestoneId ? { milestone_id: defaultMilestoneId } : {}),
         ...(dateFrom ? { date_from: dateFrom } : {}),
         ...(dateTo ? { date_to: dateTo } : {}),
-      });      onCreated(projectId, r.ticket.id);
+      });
+      for (const file of attachments) {
+        try {
+          if (file.size > 256 * 1024) {
+            await client.uploadFileDirect(r.ticket.id, file);
+          } else {
+            await client.uploadFile(r.ticket.id, file);
+          }
+        } catch {
+          // ticket exists; user can re-attach from the issue panel
+        }
+      }
+      onCreated(projectId, r.ticket.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "error");
       setBusy(false);
@@ -118,6 +136,17 @@ export function CreateIssueDialog({
         className={`create-dialog ${expanded ? "expanded" : ""}`}
         onMouseDown={(e) => e.stopPropagation()}
         onSubmit={submit}
+        onPaste={(e) => {
+          if (e.clipboardData.files.length) {
+            e.preventDefault();
+            addFiles(e.clipboardData.files);
+          }
+        }}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          addFiles(e.dataTransfer.files);
+        }}
       >
         <div className="create-dialog-head">
           <strong>Create</strong>
@@ -183,6 +212,38 @@ export function CreateIssueDialog({
               rows={3}
             />
           </label>
+
+          <div className="span-2 create-attachments">
+            <label>
+              Attachments
+              <input
+                type="file"
+                multiple
+                onChange={(e) => {
+                  addFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            <span className="muted">Paste a screenshot (Ctrl/⌘+V) or drop files</span>
+            {attachments.length > 0 && (
+              <ul>
+                {attachments.map((f, i) => (
+                  <li key={`${f.name}-${i}`}>
+                    {f.name}
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title={`Remove ${f.name}`}
+                      onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
+                    >
+                      ✕
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           <label>
             Priority

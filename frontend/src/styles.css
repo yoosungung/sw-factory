@@ -1651,6 +1651,24 @@ select {
   grid-column: 1 / -1;
 }
 
+.create-attachments {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.create-attachments ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.create-attachments li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .create-dialog-body input,
 .create-dialog-body select,
 .create-dialog-body textarea {
